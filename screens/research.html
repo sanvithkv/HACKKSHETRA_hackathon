@@ -1,101 +1,92 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- OWNER: Ishani | Research module -->
+  <title>EyeTalk - Research</title>
+  <link rel="stylesheet" href="../css/shared.css" />
+  <style>
+    .screen { padding: 16px; gap: 16px; }
+    h2 { text-align: center; font-size: 32px; margin-bottom: 16px; }
+    .grid { grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(110px, 1fr); gap: 16px; }
+    .tile { font-size: 32px; }
+    #summary { font-size: 24px; background: var(--tile); border-radius: 16px; padding: 16px;
+      margin-bottom: 16px; max-height: 45vh; overflow: auto; }
+  </style>
 
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-
-    <!-- OWNER: Ishani | Research module -->
-
-    <title>EyeTalk - screens/research.html</title>
-  </head>
-  <body>
+</head>
+<body>
+  <main class="screen">
     <h1>Research</h1>
-
-    <!-- Part 1: pick a topic -->
 
     <div id="step-topic">
       <h2>What do you want to learn about?</h2>
-
-      <button class="selectable" onclick="lookUp('Stroke')">Stroke</button>
-
-      <button class="selectable" onclick="lookUp('Physical therapy')">
-        Physical therapy
-      </button>
-
-      <button class="selectable" onclick="lookUp('Cricket')">Cricket</button>
-
-      <button class="selectable" onclick="lookUp('India')">India</button>
-
-      <button class="selectable" onclick="lookUp('Music')">Music</button>
+      <div class="grid">
+        <button class="tile selectable" onclick="lookUp('Stroke')">Stroke</button>
+        <button class="tile selectable" onclick="lookUp('Physical therapy')">Physical therapy</button>
+        <button class="tile selectable" onclick="lookUp('Cricket')">Cricket</button>
+        <button class="tile selectable" onclick="lookUp('India')">India</button>
+        <button class="tile selectable" onclick="lookUp('Music')">Music</button>
+      </div>
     </div>
 
-    <!-- Part 2: show the result -->
 
     <div id="step-result" style="display: none">
       <h2 id="title"></h2>
-
-      <p id="summary" style="font-size: 22px"></p>
-
-      <button class="selectable" onclick="readAloud()">Read aloud</button>
-
-      <button class="selectable" onclick="restart()">Another topic</button>
+      <p id="summary"></p>
+      <div class="grid" id="result-buttons">
+        <button class="tile selectable" onclick="readAloud()">🔊 Read aloud</button>
+        <button class="tile selectable" onclick="restart()">Another topic</button>
+      </div>
     </div>
+  </main>
 
-    <script src="../js/ai.js"></script>
+  <script src="../js/speech.js"></script>
+  <script src="../js/ai.js"></script>
+  <script>
+    let currentText = "";
 
-    <script>
-      let currentText = "";
+    async function lookUp(topic) {
 
-      async function lookUp(topic) {
-        document.getElementById("step-topic").style.display = "none";
+      document.getElementById("step-topic").style.display = "none";
+      document.getElementById("step-result").style.display = "block";
+      document.getElementById("result-buttons").style.display = "none";
+      document.getElementById("title").textContent = topic;
+      document.getElementById("summary").textContent = "Searching...";
 
-        document.getElementById("step-result").style.display = "block";
+      try {
+        // Wikipedia's free summary API. No key needed.
+        const url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(topic);
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("Wikipedia error " + res.status);
+        const data = await res.json();
+        currentText = data.extract;
+      } catch (err) {
+        console.warn(err);
+        currentText = "Sorry, I could not find information right now.";
 
-        document.getElementById("title").textContent = topic;
-
-        document.getElementById("summary").textContent = "Searching...";
-
-        try {
-          // Wikipedia's free summary API. No key needed.
-
-          const url =
-            "https://en.wikipedia.org/api/rest_v1/page/summary/" +
-            encodeURIComponent(topic);
-
-          const res = await fetch(url);
-
-          if (!res.ok) throw new Error("Wikipedia error " + res.status);
-
-          const data = await res.json();
-
-          currentText = data.extract;
-        } catch (err) {
-          console.warn(err);
-
-          currentText = "Sorry, I could not find information right now.";
-        }
-
-        document.getElementById("summary").textContent = currentText;
       }
 
-      function readAloud() {
-        if (window.EyeTalkSpeech) {
-          EyeTalkSpeech.speak(currentText, "en-IN");
-        } else {
-          speechSynthesis.cancel();
+      document.getElementById("summary").textContent = currentText;
+      document.getElementById("result-buttons").style.display = "grid";
+    }
 
-          speechSynthesis.speak(new SpeechSynthesisUtterance(currentText));
-        }
-      }
-
-      function restart() {
+    function readAloud() {
+      if (window.EyeTalkSpeech) {
+        EyeTalkSpeech.speak(currentText, "en-IN");
+      } else {
         speechSynthesis.cancel();
-
-        document.getElementById("step-result").style.display = "none";
-
-        document.getElementById("step-topic").style.display = "block";
+        speechSynthesis.speak(new SpeechSynthesisUtterance(currentText));
       }
-    </script>
-  </body>
+    }
+
+    function restart() {
+
+      speechSynthesis.cancel();
+      document.getElementById("step-result").style.display = "none";
+      document.getElementById("step-topic").style.display = "block";
+    }
+  </script>
+</body>
 </html>

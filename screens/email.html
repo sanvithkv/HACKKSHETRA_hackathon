@@ -7,64 +7,121 @@
 
     <!-- OWNER: Ishani | Email module -->
 
-    <title>EyeTalk - screens/email.html</title>
+    <title>EyeTalk - Email</title>
+
+    <link rel="stylesheet" href="../css/shared.css" />
+
+    <style>
+      .screen {
+        padding: 16px;
+        gap: 16px;
+      }
+
+      h2 {
+        text-align: center;
+        font-size: 32px;
+        margin-bottom: 16px;
+      }
+
+      .grid {
+        grid-template-columns: repeat(3, 1fr);
+        grid-auto-rows: minmax(110px, 1fr);
+        gap: 16px;
+      }
+
+      .tile {
+        font-size: 32px;
+      }
+
+      #body {
+        white-space: pre-wrap;
+        font: inherit;
+        font-size: 24px;
+        background: var(--tile);
+
+        border-radius: 16px;
+        padding: 16px;
+        margin-bottom: 16px;
+        max-height: 40vh;
+        overflow: auto;
+      }
+    </style>
   </head>
   <body>
-    <h1>Email</h1>
+    <main class="screen">
+      <h1>Email</h1>
 
-    <!-- Part 1: pick a topic -->
+      <div id="step-topic">
+        <h2>What is the email about?</h2>
 
-    <div id="step-topic">
-      <h2>What is the email about?</h2>
+        <div class="grid">
+          <button class="tile selectable" onclick="pickTopic('leave')">
+            Leave
+          </button>
 
-      <button class="selectable" onclick="pickTopic('leave')">Leave</button>
+          <button class="tile selectable" onclick="pickTopic('meeting')">
+            Meeting
+          </button>
 
-      <button class="selectable" onclick="pickTopic('meeting')">Meeting</button>
+          <button class="tile selectable" onclick="pickTopic('thanks')">
+            Thanks
+          </button>
 
-      <button class="selectable" onclick="pickTopic('thanks')">Thanks</button>
+          <button class="tile selectable" onclick="pickTopic('report')">
+            Report
+          </button>
 
-      <button class="selectable" onclick="pickTopic('report')">Report</button>
+          <button class="tile selectable" onclick="pickTopic('reschedule')">
+            Reschedule
+          </button>
+        </div>
+      </div>
 
-      <button class="selectable" onclick="pickTopic('reschedule')">
-        Reschedule
-      </button>
-    </div>
+      <div id="step-to" style="display: none">
+        <h2>Who is it for?</h2>
 
-    <!-- Part 2: pick who it goes to -->
+        <div class="grid">
+          <button
+            class="tile selectable"
+            onclick="pickTo('Manager', 'manager@example.com')"
+          >
+            Manager
+          </button>
 
-    <div id="step-to" style="display: none">
-      <h2>Who is it for?</h2>
+          <button
+            class="tile selectable"
+            onclick="pickTo('Team', 'team@example.com')"
+          >
+            Team
+          </button>
 
-      <button
-        class="selectable"
-        onclick="pickTo('Manager', 'manager@example.com')"
-      >
-        Manager
-      </button>
+          <button
+            class="tile selectable"
+            onclick="pickTo('Family', 'family@example.com')"
+          >
+            Family
+          </button>
+        </div>
+      </div>
 
-      <button class="selectable" onclick="pickTo('Team', 'team@example.com')">
-        Team
-      </button>
+      <div id="step-draft" style="display: none">
+        <h2 id="subject"></h2>
 
-      <button
-        class="selectable"
-        onclick="pickTo('Family', 'family@example.com')"
-      >
-        Family
-      </button>
-    </div>
+        <pre id="body"></pre>
 
-    <!-- Part 3: show the draft -->
+        <div class="grid" id="draft-buttons">
+          <button class="tile selectable" onclick="openGmail()">
+            Open in Gmail
+          </button>
 
-    <div id="step-draft" style="display: none">
-      <h2 id="subject"></h2>
+          <button class="tile selectable" onclick="restart()">
+            Start again
+          </button>
+        </div>
+      </div>
+    </main>
 
-      <pre id="body" style="white-space: pre-wrap; font-size: 20px"></pre>
-
-      <button class="selectable" onclick="openGmail()">Open in Gmail</button>
-
-      <button class="selectable" onclick="restart()">Start again</button>
-    </div>
+    <script src="../js/store.js"></script>
 
     <script src="../js/ai.js"></script>
 
@@ -95,6 +152,8 @@
 
         show("step-draft");
 
+        document.getElementById("draft-buttons").style.display = "none";
+
         document.getElementById("subject").textContent = "Writing...";
 
         document.getElementById("body").textContent = "";
@@ -104,6 +163,8 @@
         document.getElementById("subject").textContent = draft.subject;
 
         document.getElementById("body").textContent = draft.body;
+
+        document.getElementById("draft-buttons").style.display = "grid";
       }
 
       function openGmail() {
@@ -116,7 +177,12 @@
           "&body=" +
           encodeURIComponent(draft.body);
 
-        window.open(url, "_blank");
+        const tab = window.open(url, "_blank");
+
+        if (!tab) {
+          document.getElementById("subject").textContent =
+            "Gmail was blocked: allow pop-ups";
+        }
       }
 
       function restart() {

@@ -1,131 +1,122 @@
-<<!doctype html>
+<!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- OWNER: Ishani | Write module -->
+  <title>EyeTalk - Write</title>
+  <link rel="stylesheet" href="../css/shared.css" />
+  <style>
+    .screen { padding: 16px; gap: 16px; }
+    h2 { text-align: center; font-size: 32px; margin-bottom: 16px; }
+    .grid { grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(100px, 1fr); gap: 16px; }
+    .tile { font-size: 32px; }
+    #text { white-space: pre-wrap; font: inherit; font-size: 24px; background: var(--tile);
+      border-radius: 16px; padding: 16px; margin-bottom: 16px; max-height: 40vh; overflow: auto; }
+  </style>
 
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-
-    <!-- OWNER: Ishani | Write module -->
-
-    <title>EyeTalk - screens/write.html</title>
-  </head>
-  <body>
-    <h1>Write</h1>
-
-    <!-- Part 1: what kind of writing -->
+</head>
+<body>
+  <main class="screen">
+    <h1 id="heading">Write</h1>
 
     <div id="step-type">
       <h2>What do you want to write?</h2>
-
-      <button class="selectable" onclick="pickType('blog')">Blog</button>
-
-      <button class="selectable" onclick="pickType('caption')">Caption</button>
-
-      <button class="selectable" onclick="pickType('report')">Report</button>
+      <div class="grid">
+        <button class="tile selectable" onclick="pickType('blog')">Blog</button>
+        <button class="tile selectable" onclick="pickType('caption')">Caption</button>
+        <button class="tile selectable" onclick="pickType('report')">Report</button>
+      </div>
     </div>
-
-    <!-- Part 2: about what -->
 
     <div id="step-topic" style="display: none">
       <h2>About what?</h2>
 
-      <button class="selectable" onclick="pickTopic('my recovery')">
-        My recovery
-      </button>
-
-      <button class="selectable" onclick="pickTopic('my project')">
-        My project
-      </button>
-
-      <button class="selectable" onclick="pickTopic('my family')">
-        My family
-      </button>
-
-      <button class="selectable" onclick="pickTopic('gratitude')">
-        Gratitude
-      </button>
+      <div class="grid">
+        <button class="tile selectable" onclick="pickTopic('my recovery')">My recovery</button>
+        <button class="tile selectable" onclick="pickTopic('my project')">My project</button>
+        <button class="tile selectable" onclick="pickTopic('my family')">My family</button>
+        <button class="tile selectable" onclick="pickTopic('gratitude')">Gratitude</button>
+      </div>
     </div>
-
-    <!-- Part 3: the draft and tweak buttons -->
 
     <div id="step-draft" style="display: none">
-      <pre id="text" style="white-space: pre-wrap; font-size: 20px"></pre>
+      <pre id="text"></pre>
+      <div class="grid" id="draft-buttons">
+        <button class="tile selectable" onclick="tweak('shorter')">Shorter</button>
+        <button class="tile selectable" onclick="tweak('longer')">Longer</button>
+        <button class="tile selectable" onclick="tweak('more formal')">More formal</button>
+        <button class="tile selectable" onclick="copyText()">Copy</button>
+        <button class="tile selectable" onclick="downloadText()">Download</button>
 
-      <button class="selectable" onclick="tweak('shorter')">Shorter</button>
-
-      <button class="selectable" onclick="tweak('longer')">Longer</button>
-
-      <button class="selectable" onclick="tweak('more formal')">
-        More formal
-      </button>
-
-      <button class="selectable" onclick="copyText()">Copy</button>
-
-      <button class="selectable" onclick="downloadText()">Download</button>
-
-      <button class="selectable" onclick="show('step-type')">
-        Start again
-      </button>
+        <button class="tile selectable" onclick="show('step-type')">Start again</button>
+      </div>
     </div>
+  </main>
 
-    <script src="../js/ai.js"></script>
+  <script src="../js/store.js"></script>
+  <script src="../js/ai.js"></script>
+  <script>
+    let type = "", topic = "", current = "";
 
-    <script>
-      let type = "",
-        topic = "",
-        current = "";
+    function show(id) {
+      ["step-type", "step-topic", "step-draft"].forEach(
+        (s) => (document.getElementById(s).style.display = s === id ? "block" : "none"),
+      );
+      status("Write");
+    }
 
-      function show(id) {
-        ["step-type", "step-topic", "step-draft"].forEach(
-          (s) =>
-            (document.getElementById(s).style.display =
-              s === id ? "block" : "none"),
-        );
-      }
 
-      function pickType(t) {
-        type = t;
+    // Messages go in the heading, so there are no pop-ups to close
+    function status(message) {
+      document.getElementById("heading").textContent = message;
+    }
 
-        show("step-topic");
-      }
+    function pickType(t) {
+      type = t;
+      show("step-topic");
+    }
 
-      async function pickTopic(t) {
-        topic = t;
+    // Hide the buttons while the AI is working
+    async function write(waiting, how) {
+      const box = document.getElementById("text");
+      const buttons = document.getElementById("draft-buttons");
+      buttons.style.display = "none";
 
-        show("step-draft");
+      box.textContent = waiting;
+      current = await draftContent(type, topic, how, current);
+      box.textContent = current;
+      buttons.style.display = "grid";
+    }
 
-        document.getElementById("text").textContent = "Writing...";
+    function pickTopic(t) {
+      topic = t;
+      current = "";
+      show("step-draft");
+      write("Writing...");
+    }
 
-        current = await draftContent(type, topic);
+    function tweak(how) {
+      write("Rewriting...", how);
+    }
 
-        document.getElementById("text").textContent = current;
-      }
 
-      async function tweak(how) {
-        document.getElementById("text").textContent = "Rewriting...";
+    function copyText() {
+      window.focus();
+      navigator.clipboard.writeText(current)
+        .then(() => status("Copied!"))
+        .catch(() => status("Copy failed, try Download"));
+    }
 
-        current = await draftContent(type, topic, how, current);
+    function downloadText() {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([current], { type: "text/plain" }));
+      link.download = type + ".txt";
+      link.click();
+      status("Saved to Downloads");
+      EyeTalkStore.addEvent({ type: "work", text: "Saved a " + type + " about " + topic });
+    }
 
-        document.getElementById("text").textContent = current;
-      }
-
-      function copyText() {
-        navigator.clipboard.writeText(current);
-
-        alert("Copied!");
-      }
-
-      function downloadText() {
-        const blob = new Blob([current], { type: "text/plain" });
-
-        const link = document.createElement("a");
-
-        link.href = URL.createObjectURL(blob);
-
-        link.download = type + ".txt";
-
-        link.click();
-      }
-    </script>
-  </body>
+  </script>
+</body>
 </html>
