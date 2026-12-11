@@ -49,7 +49,7 @@
       grid.innerHTML = '';
       grid.className = 'grid cols-5';
 
-      for (let level = 1; level <= 10; level++) {
+      for (let level = 10; level = 1; level--) {
         const button = addButton(level, function () { send(region, level); });
         button.style.background = 'hsl(' + (120 - (level - 1) * 13.3) + ', 70%, 28%)';
       }
