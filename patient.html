@@ -1,13 +1,210 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- OWNER: Sanvith | Patient SHELL: camera, scanning, top bar, emergency overlay -->
-  <title>EyeTalk - patient.html</title>
-</head>
-<body>
-  <h1>patient.html</h1>
-  <p>Placeholder file. Owner: Sanvith</p>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- OWNER: Sanvith | Patient SHELL: camera, scanning, top bar, emergency overlay, iframe for screens -->
+    <title>EyeTalk - Patient</title>
+
+    <!-- Basic layout so the shell works on its own. Amogha's CSS files load AFTER this
+         block, so anything she sets in shared.css / patient.css wins. -->
+    <style>
+      html, body { height: 100%; margin: 0; }
+      body { display: flex; flex-direction: column; font-family: Arial, sans-serif; background: #fff; color: #111; }
+      [hidden] { display: none !important; }
+
+      #topbar { display: flex; align-items: center; gap: 16px; padding: 10px 14px; background: #0b3d6b; color: #fff; }
+      #topbar button { font-size: 26px; font-weight: bold; padding: 14px 26px; border: 0; border-radius: 12px; cursor: pointer; }
+      #btnBack { background: #fff; color: #0b3d6b; min-width: 150px; }
+      #btnBack:disabled { opacity: 0.35; cursor: default; }
+      #patientName { flex: 1; font-size: 28px; font-weight: bold; text-align: center; }
+      #camStatus { display: flex; align-items: center; gap: 8px; font-size: 18px; }
+      #camDot { width: 18px; height: 18px; border-radius: 50%; background: #888; }
+      #btnEmergency { position: relative; overflow: hidden; background: #d00000; color: #fff; min-width: 220px; }
+      #dwellFill { position: absolute; left: 0; bottom: 0; height: 8px; width: 0; background: #ffc800; }
+
+      #closureBar { height: 14px; background: #ddd; }
+      #closureFill { height: 100%; width: 0; background: #d00000; }
+
+      #screen { flex: 1; width: 100%; border: 0; }
+
+      #startOverlay, #emergencyOverlay {
+        position: fixed; inset: 0; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; text-align: center; padding: 24px;
+      }
+      #startOverlay { background: #0b3d6b; color: #fff; z-index: 1000; }
+      #startOverlay h1 { font-size: 64px; margin: 0 0 12px; }
+      #startOverlay p { font-size: 26px; max-width: 800px; margin: 6px 0; }
+      #btnStart { font-size: 36px; font-weight: bold; padding: 22px 60px; border-radius: 16px; border: 0; background: #ffc800; color: #111; cursor: pointer; margin-top: 24px; }
+
+      #emergencyOverlay { background: #d00000; color: #fff; z-index: 2000; animation: eyetalkFlash 1s infinite; }
+      #emergencyOverlay h1 { font-size: 90px; margin: 0 0 12px; }
+      #emergencyOverlay p { font-size: 40px; margin: 6px 0; }
+      #btnCancelEmergency { margin-top: 36px; font-size: 22px; padding: 14px 24px; border-radius: 10px; border: 3px solid #fff; background: transparent; color: #fff; cursor: pointer; }
+      @keyframes eyetalkFlash { 0%, 100% { background: #d00000; } 50% { background: #8a0000; } }
+    </style>
+
+    <link rel="stylesheet" href="css/shared.css" />
+    <link rel="stylesheet" href="css/patient.css" />
+  </head>
+
+  <body>
+    <!-- TOP BAR: the Back and Emergency buttons are "shell-selectable" so the scanner reaches them (always last). -->
+    <div id="topbar">
+      <button id="btnBack" class="shell-selectable" disabled>Back</button>
+      <div id="patientName">Patient</div>
+      <div id="camStatus"><span id="camDot"></span><span id="camText">Camera off</span></div>
+      <button id="btnEmergency" class="shell-selectable">
+        EMERGENCY
+        <span id="dwellFill"></span>
+      </button>
+    </div>
+
+    <!-- Fills up while the eyes (or the Space key) are held closed. -->
+    <div id="closureBar"><div id="closureFill"></div></div>
+
+    <!-- Every patient screen opens inside this frame. -->
+    <iframe id="screen" title="EyeTalk screen"></iframe>
+
+    <!-- START SCREEN: Chrome only allows speech after a real click or key press. -->
+    <div id="startOverlay">
+      <h1>EyeTalk</h1>
+      <p>Blink once (or tap the Space key) to choose the highlighted button.</p>
+      <p>Close your eyes for 3 seconds (or hold Space for 3 seconds) for an emergency.</p>
+      <button id="btnStart">START</button>
+      <p style="font-size: 18px; opacity: 0.8">Use Google Chrome. Allow the camera if it asks.</p>
+    </div>
+
+    <!-- EMERGENCY SCREEN: shown by js/emergency.js -->
+    <div id="emergencyOverlay" role="alert" hidden>
+      <h1>EMERGENCY</h1>
+      <p id="emergencyWho">The patient needs help now.</p>
+      <p>Please come immediately.</p>
+      <button id="btnCancelEmergency">Caregiver: cancel the alarm (click here or press Esc)</button>
+    </div>
+
+    <script src="js/store.js"></script>
+    <script src="js/speech.js"></script>
+    <script src="js/nav.js"></script>
+    <script src="js/emergency.js"></script>
+    <script>
+      (function () {
+        "use strict";
+
+        var frame = document.getElementById("screen");
+        var btnBack = document.getElementById("btnBack");
+        var HOME = "screens/home.html";
+
+        // ---- which screen to open first ----------------------------------------
+        // Normally the home screen. For testing: patient.html?screen=dev-screen-a.html
+        var requested = new URLSearchParams(location.search).get("screen");
+        var firstScreen = HOME;
+        if (requested && /^(screens\/)?[a-z0-9_-]+\.html$/i.test(requested)) firstScreen = requested;
+
+        // ---- Back button: remembers the screens we visited ---------------------
+        var trail = [];
+        var goingBack = false;
+
+        function currentUrl() {
+          try {
+            return frame.contentWindow.location.href;
+          } catch (err) {
+            return null;
+          }
+        }
+
+        frame.addEventListener("load", function () {
+          var url = currentUrl();
+          if (!url || url.indexOf("about:") === 0) return; // ignore the empty first frame
+          if (goingBack) goingBack = false;
+          else if (trail[trail.length - 1] !== url) trail.push(url);
+          btnBack.disabled = trail.length <= 1; // nothing to go back to on the first screen
+        });
+
+        function goBack() {
+          if (trail.length <= 1) return;
+          trail.pop();
+          goingBack = true;
+          frame.src = trail[trail.length - 1];
+        }
+
+        function goHome() {
+          trail = [];
+          goingBack = false;
+          frame.src = HOME;
+        }
+
+        function goTo(path) {
+          if (/^(screens\/)?[a-z0-9_-]+\.html$/i.test(path)) frame.src = path;
+        }
+
+        btnBack.addEventListener("click", goBack);
+
+        // ---- patient name in the top bar ---------------------------------------
+        var nameEl = document.getElementById("patientName");
+        function refreshName() {
+          var profile = EyeTalkStore.getProfile();
+          nameEl.textContent = profile && profile.name ? profile.name : "Patient";
+        }
+        refreshName();
+        EyeTalkStore.onChange(function (change) {
+          if (change.kind === "profile" || change.kind === "all") refreshName();
+        });
+
+        // ---- camera status light (eyes.js will call setCameraStatus) -----------
+        var CAMERA_STATES = {
+          off: { color: "#888888", text: "Camera off" },
+          loading: { color: "#f0a000", text: "Camera starting..." },
+          on: { color: "#00b050", text: "Camera on" },
+          keyboard: { color: "#4da3ff", text: "Keyboard mode (Space = blink)" },
+          error: { color: "#ff4d4d", text: "Camera problem" },
+        };
+        function setCameraStatus(state, customText) {
+          var s = CAMERA_STATES[state] || CAMERA_STATES.off;
+          document.getElementById("camDot").style.background = s.color;
+          document.getElementById("camText").textContent = customText || s.text;
+        }
+
+        // ---- closure bar: fills while eyes / Space are held closed -------------
+        window.addEventListener("eyetalk:closure", function (e) {
+          var percent = Math.min(100, (e.detail.ms / 3000) * 100);
+          document.getElementById("closureFill").style.width = percent + "%";
+        });
+
+        // ---- emergency system --------------------------------------------------
+        EyeTalkEmergency.init({
+          button: document.getElementById("btnEmergency"),
+          fill: document.getElementById("dwellFill"),
+          overlay: document.getElementById("emergencyOverlay"),
+          who: document.getElementById("emergencyWho"),
+          cancelButton: document.getElementById("btnCancelEmergency"),
+        });
+
+        // ---- START button ------------------------------------------------------
+        document.getElementById("btnStart").addEventListener("click", function () {
+          EyeTalkSpeech.unlock(); // allows speech from now on
+          document.getElementById("startOverlay").hidden = true;
+          EyeTalkNav.init({ frame: "screen" });
+
+          // eyes.js (camera) does not exist yet. Until it does, we run in keyboard mode.
+          if (window.EyeTalkEyes && typeof window.EyeTalkEyes.start === "function") {
+            window.EyeTalkEyes.start();
+          } else {
+            setCameraStatus("keyboard");
+          }
+        });
+
+        // ---- open the first screen ---------------------------------------------
+        frame.src = firstScreen;
+
+        // Other files (screens, eyes.js) can use these through window.parent.EyeTalkShell
+        window.EyeTalkShell = {
+          goBack: goBack,
+          goHome: goHome,
+          goTo: goTo,
+          setCameraStatus: setCameraStatus,
+        };
+      })();
+    </script>
+  </body>
 </html>
