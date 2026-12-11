@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- OWNER: Sanvith | Developer test page. Delete before the final demo. -->
+    <title>EyeTalk dev test</title>
+    <style>
+      body { font-family: Arial, sans-serif; padding: 20px; }
+      button, select, input { font-size: 16px; margin: 4px; padding: 8px 12px; }
+      button { cursor: pointer; }
+      input { width: 320px; }
+      pre { background: #eee; padding: 10px; max-height: 300px; overflow: auto; }
+      h2 { margin-top: 28px; }
+    </style>
+  </head>
+  <body>
+    <h1>EyeTalk dev test page</h1>
+
+    <h2>Store</h2>
+    <button id="btnNeed">Add NEED event (water)</button>
+    <button id="btnPain">Add PAIN event (chest, level 8, urgent)</button>
+    <button id="btnProfile">Save demo PROFILE</button>
+    <button id="btnClear">Clear events</button>
+    <pre id="out"></pre>
+
+    <h2>Speech</h2>
+    <div>
+      <input id="speakText" value="I need water" />
+      <select id="speakLang">
+        <option value="en">English (en)</option>
+        <option value="hi">Hindi (hi)</option>
+        <option value="kn">Kannada (kn)</option>
+        <option value="ml">Malayalam (ml)</option>
+      </select>
+      <button id="btnSpeak">Speak</button>
+      <button id="btnStop">Stop</button>
+    </div>
+    <div>
+      <button id="btnVoices">Check which languages have voices</button>
+    </div>
+    <pre id="speechOut">Speech results appear here.</pre>
+
+    <script src="js/store.js"></script>
+    <script src="js/speech.js"></script>
+    <script>
+      var out = document.getElementById("out");
+      var speechOut = document.getElementById("speechOut");
+
+      // ---- store part ----
+      function show(label) {
+        var events = EyeTalkStore.getEvents();
+        out.textContent =
+          label +
+          "\n\nProfile:\n" +
+          JSON.stringify(EyeTalkStore.getProfile(), null, 2) +
+          "\n\nEvents (" + events.length + "):\n" +
+          JSON.stringify(events, null, 2);
+      }
+
+      document.getElementById("btnNeed").onclick = function () {
+        EyeTalkStore.addEvent({ type: "need", text: "I need water" });
+        show("Added a need event");
+      };
+
+      document.getElementById("btnPain").onclick = function () {
+        EyeTalkStore.addEvent({
+          type: "pain",
+          text: "Pain in chest, level 8",
+          urgent: true,
+          extra: { region: "chest", level: 8 },
+        });
+        show("Added a pain event");
+      };
+
+      document.getElementById("btnProfile").onclick = function () {
+        EyeTalkStore.saveProfile({
+          name: "Demo Patient",
+          age: 52,
+          language: "en",
+          condition: "Recovering from a stroke",
+          caregiverName: "Demo Nurse",
+          caregiverPhone: "0000000000",
+          occupation: "Teacher",
+          responsibilities: "Prepares lessons, grades papers",
+          commonProblems: "Thirst, back pain",
+          notes: "Fictional patient for testing",
+        });
+        show("Saved the demo profile");
+      };
+
+      document.getElementById("btnClear").onclick = function () {
+        EyeTalkStore.clearEvents();
+        show("Cleared events");
+      };
+
+      EyeTalkStore.onChange(function (change) {
+        show("onChange fired (kind: " + change.kind + ")");
+      });
+
+      show("Page loaded");
+
+      // ---- speech part ----
+      document.getElementById("btnSpeak").onclick = function () {
+        var text = document.getElementById("speakText").value;
+        var lang = document.getElementById("speakLang").value;
+        speechOut.textContent = "Speaking...";
+        EyeTalkSpeech.speak(text, lang).then(function (result) {
+          speechOut.textContent = "Result:\n" + JSON.stringify(result, null, 2);
+        });
+      };
+
+      document.getElementById("btnStop").onclick = function () {
+        EyeTalkSpeech.stop();
+      };
+
+      document.getElementById("btnVoices").onclick = function () {
+        var langs = EyeTalkSpeech.getAvailableLanguages();
+        var all = EyeTalkSpeech.listVoices();
+        speechOut.textContent =
+          "Languages with a voice on this laptop:\n" +
+          JSON.stringify(langs, null, 2) +
+          "\n\nAll voices (" + all.length + "):\n" +
+          all.map(function (v) { return v.lang + "  -  " + v.name; }).join("\n");
+      };
+    </script>
+  </body>
+</html>
