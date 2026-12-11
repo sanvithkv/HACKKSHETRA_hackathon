@@ -1,13 +1,61 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- OWNER: Ishani | Talk module -->
-  <title>EyeTalk - screens/talk.html</title>
-</head>
-<body>
-  <h1>screens/talk.html</h1>
-  <p>Placeholder file. Owner: Ishani</p>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <!-- OWNER: Ishani | Talk module -->
+
+    <title>EyeTalk - screens/talk.html</title>
+  </head>
+  <body>
+    <h1>Talk</h1>
+
+    <p>Nurse asked:</p>
+
+    <h2 id="question">(pick a question)</h2>
+
+    <div id="samples">
+      <button class="selectable" onclick="ask('Are you hungry?')">
+        Are you hungry?
+      </button>
+
+      <button class="selectable" onclick="ask('Do you want to sleep?')">
+        Do you want to sleep?
+      </button>
+
+      <button class="selectable" onclick="ask('Shall I call your family?')">
+        Shall I call your family?
+      </button>
+    </div>
+
+    <div id="answers"></div>
+
+    <script src="../js/ai.js"></script>
+
+    <script>
+      async function ask(q) {
+        document.getElementById("question").textContent = q;
+
+        const box = document.getElementById("answers");
+
+        box.innerHTML = "Thinking...";
+
+        const options = await getAnswerOptions(q);
+
+        box.innerHTML = "";
+
+        options.forEach((text) => {
+          const btn = document.createElement("button");
+
+          btn.className = "selectable";
+
+          btn.textContent = text;
+
+          box.appendChild(btn);
+        });
+      }
+    </script>
+  </body>
 </html>
