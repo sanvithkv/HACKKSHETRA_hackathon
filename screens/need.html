@@ -13,8 +13,7 @@
 </head>
 <body>
   <main class="screen">
-    <h1>What do you need?</h1>
-
+    <h1 id="title"></h1>
     <div class="grid needs" id="grid"></div>
     <div class="message" id="message" hidden></div>
   </main>
@@ -23,38 +22,106 @@
   <script src="../js/speech.js"></script>
   <script src="../js/phrases.js"></script>
   <script>
+    const title = document.getElementById('title');
     const grid = document.getElementById('grid');
     const message = document.getElementById('message');
 
-    // Make one button for each need in Shamitha's list
-    EyeTalkPhrases.needs.forEach(function (need) {
-      const button = document.createElement('button');
-      button.className = 'tile selectable';
-      button.innerHTML = '<span class="icon">' + need.icon + '</span>' + need.en;
+    const GROUPS = ['ABCDEF', 'GHIJKL', 'MNOPQR', 'STUVWX', 'YZ'];
+    const WORDS = ['I want', 'Please', 'Help', 'Call', 'Not', 'Doctor', 'Open'];
+    let typed = '';      // the message so far
+    let history = [];    // earlier versions, for Undo
 
-      button.onclick = function () { send(need); };
-      grid.appendChild(button);
-    });
+    // Show a heading and a set of [label, action] buttons (8 at most)
+    function show(heading, items) {
+      title.textContent = heading;
+      grid.innerHTML = '';
+      items.forEach(function (item) {
+        const button = document.createElement('button');
+        button.className = 'tile selectable';
+        button.innerHTML = item[0];
+        button.onclick = item[1];
+        grid.appendChild(button);
+      });
+    }
 
-    function send(need) {
+    function showNeeds() {
+      const items = EyeTalkPhrases.needs.map(function (need) {
+        return ['<span class="icon">' + need.icon + '</span>' + need.en,
+                function () { sendNeed(need); }];
+      });
+      items.push(['<span class="icon">⌨️</span>Something else', showKeyboard]);
+      show('What do you need?', items);
+    }
+
+    function showKeyboard() {
+      const items = [['Quick words', showWords]];
+      GROUPS.forEach(function (group) {
+        const label = group === 'YZ' ? 'Y Z Space' : group[0] + ' – ' + group[group.length - 1];
+        items.push([label, function () { showGroup(group); }]);
+      });
+      items.push(['Undo', undo]);
+      items.push(['Speak and send', sendCustom]);
+      show(typed || 'Type your message', items);
+    }
+
+    function showGroup(group) {
+      const items = group.split('').map(function (letter) {
+        return [letter, function () { add(letter.toLowerCase()); }];
+      });
+      if (group === 'YZ') items.push(['Space', function () { add(' '); }]);
+      items.push(['⬅ Letters', showKeyboard]);
+      show(typed || 'Pick a letter', items);
+    }
+
+    function showWords() {
+      const items = WORDS.map(function (word) {
+        return [word, function () {
+          const gap = typed && !typed.endsWith(' ') ? ' ' : '';
+          add(gap + word + ' ');
+        }];
+      });
+      items.push(['⬅ Letters', showKeyboard]);
+      show(typed || 'Pick a word', items);
+    }
+
+    function add(text) {
+      history.push(typed);
+      typed += text;
+      showKeyboard();
+    }
+
+    function undo() {
+      typed = history.pop() || '';
+      showKeyboard();
+    }
+
+    function sendNeed(need) {
       const profile = EyeTalkStore.getProfile();
       let lang = (profile && profile.language) || 'en';
-      // Not translated yet? Then speak it with the English voice
-      if (need.say[lang] === need.say.en) lang = 'en';
+      if (need.say[lang] === need.say.en) lang = 'en';  // not translated yet
+      finish('need', need.say.en, need.say[lang], lang, { id: need.id });
+    }
 
-      // Save for the nurse (in English), then speak
-      EyeTalkStore.addEvent({ type: 'need', text: need.say.en, extra: { id: need.id } });
-      EyeTalkSpeech.speak(need.say[lang], lang);
+    function sendCustom() {
+      let text = typed.trim();
+      if (!text) { showKeyboard(); return; }   // nothing typed yet
+      text = text[0].toUpperCase() + text.slice(1);
+      finish('custom', text, text, 'en', {});
+    }
 
-      // Remove the buttons so the same request isn't sent twice
+    // Save for the nurse, speak, confirm, go home
+    function finish(type, saved, spoken, lang, extra) {
+      EyeTalkStore.addEvent({ type: type, text: saved, extra: extra });
+      EyeTalkSpeech.speak(spoken, lang);
       grid.innerHTML = '';
-
       grid.hidden = true;
-      message.textContent = 'Sent to caregiver: ' + need.say[lang];
+      title.textContent = '';
+      message.textContent = 'Sent to caregiver: ' + spoken;
       message.hidden = false;
-
       setTimeout(function () { location.href = 'home.html'; }, 3000);
     }
+
+    showNeeds();
   </script>
 </body>
 </html>
