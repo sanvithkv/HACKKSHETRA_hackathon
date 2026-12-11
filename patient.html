@@ -2,197 +2,313 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+
     <!-- OWNER: Sanvith | Patient SHELL: camera, arrows, top bar, emergency overlay, iframe for screens -->
+
+    <!-- Patient picker on START added by Ishani (backend step 4) -->
+
     <title>EyeTalk - Patient</title>
 
     <!-- Basic layout so the shell works on its own. Amogha's CSS files load AFTER this
-         block, so anything she sets in shared.css / patient.css wins. -->
+         
+block, so anything she sets in shared.css / patient.css wins. -->
+
     <style>
       html,
       body {
         height: 100%;
+
         margin: 0;
       }
+
       body {
         display: flex;
+
         flex-direction: column;
+
         font-family: Arial, sans-serif;
+
         background: #fff;
+
         color: #111;
       }
+
       [hidden] {
         display: none !important;
       }
 
       /* 3 columns: [Back + name] [EMERGENCY, centred] [camera status].
-         The two outer columns are equal, so EMERGENCY stays exactly in the middle. */
+         
+The two outer columns are equal, so EMERGENCY stays exactly in the middle. */
+
       #topbar {
         display: grid;
+
         grid-template-columns: 1fr auto 1fr;
+
         align-items: center;
+
         gap: 16px;
+
         padding: 10px 14px;
+
         background: #0b3d6b;
+
         color: #fff;
       }
+
       #topbar button {
         font-size: 26px;
+
         font-weight: bold;
+
         padding: 14px 26px;
+
         border: 0;
+
         border-radius: 12px;
+
         cursor: pointer;
       }
+
       #btnBack {
         background: #fff;
+
         color: #0b3d6b;
+
         min-width: 150px;
       }
+
       #btnBack:disabled {
         opacity: 0.35;
+
         cursor: default;
       }
+
       .topLeft {
         display: flex;
+
         align-items: center;
+
         gap: 16px;
+
         min-width: 0;
       }
+
       .topRight {
         display: flex;
+
         justify-content: flex-end;
+
         min-width: 0;
       }
+
       #patientName {
         min-width: 0;
+
         font-size: 28px;
+
         font-weight: bold;
+
         white-space: nowrap;
+
         overflow: hidden;
+
         text-overflow: ellipsis;
       }
+
       #camStatus {
         display: flex;
+
         align-items: center;
+
         gap: 8px;
+
         font-size: 18px;
+
         max-width: 360px;
       }
+
       #camDot {
         flex: none;
+
         width: 18px;
+
         height: 18px;
+
         border-radius: 50%;
+
         background: #888;
       }
+
       #btnEmergency {
         position: relative;
+
         overflow: hidden;
+
         background: #d00000;
+
         color: #fff;
+
         min-width: 280px;
+
         transition:
           transform 0.12s,
           box-shadow 0.12s;
       }
+
       #dwellFill {
         position: absolute;
+
         left: 0;
+
         bottom: 0;
+
         height: 8px;
+
         width: 0;
+
         background: #ffc800;
       }
 
       /* ARROW MODE: looking UP lights the EMERGENCY button (a blink then fires it). */
+
       #btnEmergency.gaze-up {
         outline: 8px solid var(--focus, #ffc800);
+
         outline-offset: 2px;
+
         box-shadow: 0 0 24px 6px var(--focus, #ffc800);
+
         transform: scale(1.06);
       }
+
       #btnEmergency.fired {
         transform: scale(0.95);
       }
 
       #closureBar {
         height: 14px;
+
         background: #ddd;
       }
+
       #closureFill {
         height: 100%;
+
         width: 0;
+
         background: #d00000;
       }
 
       /* STAGE: [left arrow] [screen] [right arrow] */
+
       #stage {
         flex: 1;
+
         display: flex;
+
         min-height: 0;
       }
+
       #screen {
         flex: 1 1 0;
+
         width: auto;
+
         min-width: 0;
+
         border: 0;
       }
 
       /* The arrow columns exist only in arrow mode (camera on, or press G). */
+
       .arrowCol {
         display: none;
+
         flex: none;
+
         width: 120px;
+
         flex-direction: column;
+
         align-items: center;
+
         justify-content: flex-start;
+
         padding-top: 14vh;
+
         background: #060c24;
+
         cursor: pointer;
+
         user-select: none;
       }
+
       #arrowLeft {
         border-right: 2px solid var(--edge, #3a4a8a);
       }
+
       #arrowRight {
         border-left: 2px solid var(--edge, #3a4a8a);
       }
+
       body.arrow-mode .arrowCol {
         display: flex;
       }
+
       .arrowCol svg {
         width: 96px;
+
         height: 80px;
+
         transition:
           transform 0.12s,
           filter 0.12s;
       }
+
       .arrowCol polygon {
         fill: #fff;
+
         stroke: #000;
+
         stroke-width: 5;
+
         stroke-linejoin: round;
       }
+
       .arrowCol.lit polygon {
         fill: var(--focus, #ffc800);
       }
+
       .arrowCol.lit svg {
         transform: scale(1.25);
+
         filter: drop-shadow(0 0 14px var(--focus, #ffc800));
       }
+
       .arrowCol.fired svg {
         transform: scale(0.9);
       }
+
       .arrowLabel {
         margin-top: 12px;
-        font: bold 15px Arial, sans-serif;
+
+        font:
+          bold 15px Arial,
+          sans-serif;
+
         letter-spacing: 1px;
+
         color: #fff;
+
         opacity: 0.85;
       }
 
       /* Keep eyes.js's small camera panel out of the right arrow's way. */
+
       div[style*="position: fixed"][style*="z-index: 900"] {
         right: 140px !important;
       }
@@ -200,69 +316,122 @@
       #startOverlay,
       #emergencyOverlay {
         position: fixed;
+
         inset: 0;
+
         display: flex;
+
         flex-direction: column;
+
         align-items: center;
+
         justify-content: center;
+
         text-align: center;
+
         padding: 24px;
       }
+
       #startOverlay {
         background: #0b3d6b;
+
         color: #fff;
+
         z-index: 1000;
       }
+
       #startOverlay h1 {
         font-size: 64px;
+
         margin: 0 0 12px;
       }
+
       #startOverlay p {
         font-size: 26px;
+
         max-width: 900px;
+
         margin: 6px 0;
       }
+
+      #patientPick {
+        font-size: 28px;
+
+        padding: 10px;
+
+        border-radius: 10px;
+
+        min-width: 320px;
+
+        margin-top: 6px;
+      }
+
       #btnStart {
         font-size: 36px;
+
         font-weight: bold;
+
         padding: 22px 60px;
+
         border-radius: 16px;
+
         border: 0;
+
         background: #ffc800;
+
         color: #111;
+
         cursor: pointer;
+
         margin-top: 24px;
       }
 
       #emergencyOverlay {
         background: #d00000;
+
         color: #fff;
+
         z-index: 2000;
+
         animation: eyetalkFlash 1s infinite;
       }
+
       #emergencyOverlay h1 {
         font-size: 90px;
+
         margin: 0 0 12px;
       }
+
       #emergencyOverlay p {
         font-size: 40px;
+
         margin: 6px 0;
       }
+
       #btnCancelEmergency {
         margin-top: 36px;
+
         font-size: 22px;
+
         padding: 14px 24px;
+
         border-radius: 10px;
+
         border: 3px solid #fff;
+
         background: transparent;
+
         color: #fff;
+
         cursor: pointer;
       }
+
       @keyframes eyetalkFlash {
         0%,
         100% {
           background: #d00000;
         }
+
         50% {
           background: #8a0000;
         }
@@ -270,22 +439,30 @@
     </style>
 
     <link rel="stylesheet" href="css/shared.css" />
+
     <link rel="stylesheet" href="css/patient.css" />
   </head>
 
   <body>
     <!-- TOP BAR: the Back and Emergency buttons are "shell-selectable".
-         Back is the last stop in the cycle. In arrow mode Emergency is reached by looking UP. -->
+         
+Back is the last stop in the cycle. In arrow mode Emergency is reached by looking UP. -->
+
     <div id="topbar">
       <div class="topLeft">
         <button id="btnBack" class="shell-selectable" disabled>Back</button>
+
         <div id="patientName">Patient</div>
       </div>
+
       <!-- EMERGENCY sits in the middle: look UP (top centre of the screen) and blink. -->
+
       <button id="btnEmergency" class="shell-selectable">
         EMERGENCY
+
         <span id="dwellFill"></span>
       </button>
+
       <div class="topRight">
         <div id="camStatus">
           <span id="camDot"></span><span id="camText">Camera off</span>
@@ -294,9 +471,11 @@
     </div>
 
     <!-- Fills up while the eyes (or the Space key) are held closed. -->
+
     <div id="closureBar"><div id="closureFill"></div></div>
 
     <!-- STAGE: the arrows sit in side columns so they never cover a tile. -->
+
     <div id="stage">
       <div
         id="arrowLeft"
@@ -307,10 +486,12 @@
         <svg viewBox="-4 -4 108 88" xmlns="http://www.w3.org/2000/svg">
           <polygon points="0,40 40,0 40,22 100,22 100,58 40,58 40,80" />
         </svg>
+
         <div class="arrowLabel">PREVIOUS</div>
       </div>
 
       <!-- Every patient screen opens inside this frame. -->
+
       <iframe id="screen" title="EyeTalk screen"></iframe>
 
       <div
@@ -322,21 +503,35 @@
         <svg viewBox="-4 -4 108 88" xmlns="http://www.w3.org/2000/svg">
           <polygon points="100,40 60,0 60,22 0,22 0,58 60,58 60,80" />
         </svg>
+
         <div class="arrowLabel">NEXT</div>
       </div>
     </div>
 
     <!-- START SCREEN: Chrome only allows speech and the camera after a real click or key press. -->
+
     <div id="startOverlay">
       <h1>EyeTalk</h1>
+
       <p>
         Look at the arrow on the left or right and blink to move between the
         options. Look at the middle and blink to choose.
       </p>
+
       <p>
         Look up and blink for an emergency. Or close your eyes for 3 seconds.
       </p>
+
+      <!-- NEW: caregiver picks which patient is using this device -->
+
+      <p>Which patient is this?</p>
+
+      <select id="patientPick">
+        <option value="">Loading patients...</option>
+      </select>
+
       <button id="btnStart">START</button>
+
       <p style="font-size: 18px; opacity: 0.8">
         Use Google Chrome. Click Allow when it asks for the camera. Without a
         camera: Space = blink, press G for arrow mode, then use the arrow keys.
@@ -344,37 +539,54 @@
     </div>
 
     <!-- EMERGENCY SCREEN: shown by js/emergency.js -->
+
     <div id="emergencyOverlay" role="alert" hidden>
       <h1>EMERGENCY</h1>
+
       <p id="emergencyWho">The patient needs help now.</p>
+
       <p>Please come immediately.</p>
+
       <button id="btnCancelEmergency">
         Caregiver: cancel the alarm (click here or press Esc)
       </button>
     </div>
 
     <script src="js/store.js"></script>
+
     <script src="js/speech.js"></script>
+
     <script src="js/nav.js"></script>
+
     <script src="js/emergency.js"></script>
+
     <script src="js/eyes.js"></script>
+
     <script>
       (function () {
         "use strict";
 
         var frame = document.getElementById("screen");
+
         var btnBack = document.getElementById("btnBack");
+
         var HOME = "screens/home.html";
 
         // ---- which screen to open first ----------------------------------------
+
         // Normally the home screen. For testing: patient.html?screen=dev-screen-a.html
+
         var requested = new URLSearchParams(location.search).get("screen");
+
         var firstScreen = HOME;
+
         if (requested && /^(screens\/)?[a-z0-9_-]+\.html$/i.test(requested))
           firstScreen = requested;
 
         // ---- Back button: remembers the screens we visited ---------------------
+
         var trail = [];
+
         var goingBack = false;
 
         function currentUrl() {
@@ -387,22 +599,30 @@
 
         frame.addEventListener("load", function () {
           var url = currentUrl();
+
           if (!url || url.indexOf("about:") === 0) return; // ignore the empty first frame
+
           if (goingBack) goingBack = false;
           else if (trail[trail.length - 1] !== url) trail.push(url);
+
           btnBack.disabled = trail.length <= 1; // nothing to go back to on the first screen
         });
 
         function goBack() {
           if (trail.length <= 1) return;
+
           trail.pop();
+
           goingBack = true;
+
           frame.src = trail[trail.length - 1];
         }
 
         function goHome() {
           trail = [];
+
           goingBack = false;
+
           frame.src = HOME;
         }
 
@@ -413,44 +633,66 @@
         btnBack.addEventListener("click", goBack);
 
         // ---- patient name in the top bar ---------------------------------------
+
         var nameEl = document.getElementById("patientName");
+
         function refreshName() {
           var profile = EyeTalkStore.getProfile();
+
           nameEl.textContent =
             profile && profile.name ? profile.name : "Patient";
         }
+
         refreshName();
+
         EyeTalkStore.onChange(function (change) {
           if (change.kind === "profile" || change.kind === "all") refreshName();
         });
 
         // ---- camera status light (eyes.js calls setCameraStatus) ---------------
+
         var CAMERA_STATES = {
           off: { color: "#888888", text: "Camera off" },
+
           loading: { color: "#f0a000", text: "Camera starting..." },
+
           on: { color: "#00b050", text: "Camera on" },
+
           keyboard: { color: "#4da3ff", text: "Keyboard mode (Space = blink)" },
+
           error: { color: "#ff4d4d", text: "Camera problem" },
         };
+
         function setCameraStatus(state, customText) {
           var s = CAMERA_STATES[state] || CAMERA_STATES.off;
+
           document.getElementById("camDot").style.background = s.color;
+
           document.getElementById("camText").textContent = customText || s.text;
         }
 
         // ---- closure bar: fills while eyes / Space are held closed -------------
+
         window.addEventListener("eyetalk:closure", function (e) {
           var percent = Math.min(100, (e.detail.ms / 3000) * 100);
+
           document.getElementById("closureFill").style.width = percent + "%";
         });
 
         // ---- ARROWS: light up where the eyes are looking ------------------------
+
         // eyes.js sends "eyetalk:gaze" {zone: left | right | up | centre} whenever the
+
         // steady gaze zone changes. nav.js handles what a blink means in each zone.
+
         var arrowLeft = document.getElementById("arrowLeft");
+
         var arrowRight = document.getElementById("arrowRight");
+
         var btnEmergency = document.getElementById("btnEmergency");
+
         var currentZone = "centre";
+
         var lastManual = null;
 
         function isArrowMode() {
@@ -458,12 +700,20 @@
         }
 
         // Light the arrow (or the Emergency button) for the current zone.
+
         function showZone(zone) {
           currentZone = zone || "centre";
+
           var armed = isArrowMode();
+
           arrowLeft.classList.toggle("lit", armed && currentZone === "left");
+
           arrowRight.classList.toggle("lit", armed && currentZone === "right");
-          btnEmergency.classList.toggle("gaze-up", armed && currentZone === "up");
+
+          btnEmergency.classList.toggle(
+            "gaze-up",
+            armed && currentZone === "up",
+          );
         }
 
         window.addEventListener("eyetalk:gaze", function (e) {
@@ -471,9 +721,12 @@
         });
 
         // A short "pressed" flash when a blink happens in the left / right / up zone.
+
         window.addEventListener("eyetalk:select", function (e) {
           if (!isArrowMode()) return;
+
           var zone = e.detail && e.detail.zone;
+
           var el =
             zone === "left"
               ? arrowLeft
@@ -482,66 +735,132 @@
                 : zone === "up"
                   ? btnEmergency
                   : null;
+
           if (!el) return;
+
           el.classList.remove("fired");
+
           void el.offsetWidth; // restart the animation
+
           el.classList.add("fired");
+
           setTimeout(function () {
             el.classList.remove("fired");
           }, 350);
         });
 
         // Show the arrow columns only while arrow mode is on (camera works, or the G key).
+
         function syncArrowMode() {
           var manual = isArrowMode();
+
           if (manual === lastManual) return;
+
           lastManual = manual;
+
           document.body.classList.toggle("arrow-mode", manual);
+
           showZone(currentZone);
         }
+
         setInterval(syncArrowMode, 200);
+
         syncArrowMode();
 
         // Clicking an arrow with the mouse does the same as looking at it and blinking.
+
         // Useful for testing without a camera (press G first).
+
         function pressArrow(zone) {
           if (!isArrowMode()) return;
+
           window.dispatchEvent(
             new CustomEvent("eyetalk:select", {
               detail: { zone: zone, source: "mouse" },
             }),
           );
         }
+
         arrowLeft.addEventListener("click", function () {
           pressArrow("left");
         });
+
         arrowRight.addEventListener("click", function () {
           pressArrow("right");
         });
 
         // ---- emergency system --------------------------------------------------
+
         EyeTalkEmergency.init({
           button: document.getElementById("btnEmergency"),
+
           fill: document.getElementById("dwellFill"),
+
           overlay: document.getElementById("emergencyOverlay"),
+
           who: document.getElementById("emergencyWho"),
+
           cancelButton: document.getElementById("btnCancelEmergency"),
         });
 
+        // ---- NEW: patient picker on the START screen ---------------------------
+
+        // Fills the dropdown with the patients the caregiver created.
+
+        var pick = document.getElementById("patientPick");
+
+        EyeTalkStore.listPatients().then(function (list) {
+          pick.innerHTML = "";
+
+          if (!list.length) {
+            pick.innerHTML =
+              '<option value="">No patients yet (add one on the caregiver page)</option>';
+
+            return;
+          }
+
+          var current = EyeTalkStore.getCurrentPatient();
+
+          list.forEach(function (p) {
+            var opt = document.createElement("option");
+
+            opt.value = p.id;
+
+            opt.textContent = p.name;
+
+            if (p.id === current) opt.selected = true;
+
+            pick.appendChild(opt);
+          });
+        });
+
         // ---- START button ------------------------------------------------------
+
         document
+
           .getElementById("btnStart")
+
           .addEventListener("click", function () {
+            // NEW: save everything from now on under the chosen patient
+
+            var picked = pick.value;
+
+            if (picked) EyeTalkStore.setCurrentPatient(picked);
+
             EyeTalkSpeech.unlock(); // allows speech from now on
+
             document.getElementById("startOverlay").hidden = true;
+
             EyeTalkNav.init({ frame: "screen" });
 
             // Start the camera. The Space key keeps working even if the camera fails.
+
             if (
               window.EyeTalkEyes &&
               typeof window.EyeTalkEyes.start === "function"
             ) {
               setCameraStatus("loading");
+
               window.EyeTalkEyes.start();
             } else {
               setCameraStatus("keyboard");
@@ -549,17 +868,23 @@
           });
 
         // ---- open the first screen ---------------------------------------------
+
         frame.src = firstScreen;
 
         // Other files (screens, eyes.js) can use these through window.parent.EyeTalkShell
+
         window.EyeTalkShell = {
           goBack: goBack,
+
           goHome: goHome,
+
           goTo: goTo,
+
           setCameraStatus: setCameraStatus,
         };
       })();
     </script>
+
     <script src="js/emergency-alert.js"></script>
   </body>
 </html>

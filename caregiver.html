@@ -1,300 +1,658 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>EyeTalk - Caregiver</title>
-  <link rel="stylesheet" href="css/caregiver.css">
-</head>
-<body>
+  <head>
+    <meta charset="UTF-8" />
 
-  <!-- LOGIN SCREEN -->
-  <section id="login-screen">
-    <div class="card">
-      <h1>EyeTalk Caregiver</h1>
-      <p class="hint">Demo login only. This is not real security.</p>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
 
-      <label for="username">Username</label>
-      <input id="username" type="text" autocomplete="off">
+    <title>EyeTalk - Caregiver</title>
 
-      <label for="password">Password</label>
-      <input id="password" type="password">
+    <link rel="stylesheet" href="css/caregiver.css" />
 
-      <button id="login-btn" type="button">Log in</button>
-      <p id="login-error" class="error"></p>
-    </div>
-  </section>
-
-  <!-- MAIN APP -->
-  <section id="app-screen" hidden>
-    <header class="topbar">
-      <h1>EyeTalk Caregiver</h1>
-      <button id="logout-btn" type="button">Log out</button>
-    </header>
-
-    <nav class="tabs">
-      <button id="tab-profile" class="tab active" type="button">Profile</button>
-      <button id="tab-dashboard" class="tab" type="button">Live Dashboard</button>
-    </nav>
-
-    <main>
-      <!-- TAB 1: PROFILE -->
-      <section id="panel-profile">
-        <h2>Patient profile</h2>
-        <p class="hint">Use fake patient data only.</p>
-
-        <form id="profile-form" autocomplete="off">
-          <label for="f-name">Patient name</label>
-          <input id="f-name" type="text">
-
-          <label for="f-age">Age</label>
-          <input id="f-age" type="number" min="0" max="120">
-
-          <label for="f-language">Language the patient speaks</label>
-          <select id="f-language">
-            <option value="en">English</option>
-            <option value="kn">Kannada</option>
-            <option value="hi">Hindi</option>
-            <option value="ml">Malayalam</option>
-          </select>
-
-          <label for="f-condition">Medical condition</label>
-          <textarea id="f-condition" rows="3"></textarea>
-
-          <label for="f-caregiverName">Caregiver name</label>
-          <input id="f-caregiverName" type="text">
-
-          <label for="f-caregiverPhone">Caregiver phone</label>
-          <input id="f-caregiverPhone" type="text">
-
-          <h2>Background (helps the AI)</h2>
-
-          <label for="f-occupation">Occupation</label>
-          <input id="f-occupation" type="text">
-
-          <label for="f-responsibilities">Everyday responsibilities</label>
-          <textarea id="f-responsibilities" rows="3"></textarea>
-
-          <label for="f-commonProblems">Common problems</label>
-          <textarea id="f-commonProblems" rows="3"></textarea>
-
-          <label for="f-notes">Notes</label>
-          <textarea id="f-notes" rows="3"></textarea>
-
-          <button id="save-btn" type="submit">Save profile</button>
-          <button id="demo-btn" type="button" class="secondary">Load demo patient</button>
-          <p id="save-msg" class="ok"></p>
-        </form>
-      </section>
-
-      <!-- TAB 2: LIVE DASHBOARD -->
-      <section id="panel-dashboard" hidden>
-        <div id="urgent-banner" hidden>URGENT: the patient needs help now!</div>
-
-        <h2>Live dashboard</h2>
-        <p class="hint">Updates by itself when the patient page sends something.</p>
-
-        <div class="dash-actions">
-          <label class="inline"><input id="only-urgent" type="checkbox"> Urgent only</label>
-          <button id="test-btn" type="button" class="secondary">Add test event</button>
-          <button id="clear-btn" type="button" class="secondary">Clear all events</button>
-        </div>
-
-        <table id="events-table">
-          <thead>
-            <tr><th>Time</th><th>Type</th><th>Message</th><th>Urgent</th></tr>
-          </thead>
-          <tbody id="events-body"></tbody>
-        </table>
-        <p id="no-events" class="hint">No events yet.</p>
-      </section>
-    </main>
-  </section>
-
-  <script src="js/store.js"></script>
-  <script>
-    // ---------- LOGIN (demo only, not real security) ----------
-    var DEMO_USER = "nurse";
-    var DEMO_PASS = "eyetalk123";
-
-    var loginScreen = document.getElementById("login-screen");
-    var appScreen = document.getElementById("app-screen");
-    var errorBox = document.getElementById("login-error");
-
-    function showScreen() {
-      var loggedIn = sessionStorage.getItem("eyetalkCaregiver") === "yes";
-      loginScreen.hidden = loggedIn;
-      appScreen.hidden = !loggedIn;
-    }
-
-    document.getElementById("login-btn").addEventListener("click", function () {
-      var u = document.getElementById("username").value.trim();
-      var p = document.getElementById("password").value;
-      if (u === DEMO_USER && p === DEMO_PASS) {
-        sessionStorage.setItem("eyetalkCaregiver", "yes");
-        errorBox.textContent = "";
-        showScreen();
-      } else {
-        errorBox.textContent = "Wrong username or password.";
-      }
-    });
-
-    document.getElementById("logout-btn").addEventListener("click", function () {
-      sessionStorage.removeItem("eyetalkCaregiver");
-      showScreen();
-    });
-
-    // ---------- TABS ----------
-    var tabProfile = document.getElementById("tab-profile");
-    var tabDashboard = document.getElementById("tab-dashboard");
-    var panelProfile = document.getElementById("panel-profile");
-    var panelDashboard = document.getElementById("panel-dashboard");
-
-    function showTab(name) {
-      var isProfile = name === "profile";
-      panelProfile.hidden = !isProfile;
-      panelDashboard.hidden = isProfile;
-      tabProfile.classList.toggle("active", isProfile);
-      tabDashboard.classList.toggle("active", !isProfile);
-    }
-    tabProfile.addEventListener("click", function () { showTab("profile"); });
-    tabDashboard.addEventListener("click", function () { showTab("dashboard"); });
-
-    // ---------- PROFILE FORM ----------
-    var FIELDS = ["name", "age", "language", "condition", "caregiverName",
-                  "caregiverPhone", "occupation", "responsibilities",
-                  "commonProblems", "notes"];
-
-    function fillForm(profile) {
-      profile = profile || {};
-      FIELDS.forEach(function (field) {
-        var box = document.getElementById("f-" + field);
-        if (!box) return;
-        var value = profile[field];
-        box.value = (value === undefined || value === null) ? (field === "language" ? "en" : "") : value;
-      });
-    }
-
-    function readForm() {
-      var profile = {};
-      FIELDS.forEach(function (field) {
-        profile[field] = document.getElementById("f-" + field).value.trim();
-      });
-      return profile;
-    }
-
-    document.getElementById("profile-form").addEventListener("submit", function (e) {
-      e.preventDefault();
-      EyeTalkStore.saveProfile(readForm());
-      var msg = document.getElementById("save-msg");
-      msg.textContent = "Saved.";
-      setTimeout(function () { msg.textContent = ""; }, 2500);
-    });
-
-    // ---------- LOAD DEMO PATIENT (fake data only) ----------
-    var DEMO_PATIENT = {
-      name: "Meera Kulkarni",
-      age: "52",
-      language: "en",
-      condition: "Recovering from a stroke. Cannot speak or move arms and legs. Can move eyes.",
-      caregiverName: "Rohan Kulkarni",
-      caregiverPhone: "90000 00000",
-      occupation: "School teacher (Class 8 Science)",
-      responsibilities: "Prepares lessons, grades tests, emails parents and the school office.",
-      commonProblems: "Throat dryness, back pain when lying flat, feels cold at night.",
-      notes: "Likes to be addressed as Madam. Family visits in the evening."
-    };
-
-    document.getElementById("demo-btn").addEventListener("click", function () {
-      fillForm(DEMO_PATIENT);
-      document.getElementById("save-msg").textContent = "Demo patient loaded. Click Save profile to keep it.";
-    });
-
-    // ---------- LIVE DASHBOARD ----------
-    var eventsBody = document.getElementById("events-body");
-    var noEvents = document.getElementById("no-events");
-    var banner = document.getElementById("urgent-banner");
-    var onlyUrgent = document.getElementById("only-urgent");
-    var lastSeenId = null;
-    var firstRender = true;
-    var bannerTimer = null;
-
-    // Short beep (browsers may stay silent until you click on the page once).
-    function beep() {
-      try {
-        var ctx = new (window.AudioContext || window.webkitAudioContext)();
-        var osc = ctx.createOscillator();
-        osc.frequency.value = 880;
-        osc.connect(ctx.destination);
-        osc.start();
-        setTimeout(function () { osc.stop(); ctx.close(); }, 400);
-      } catch (err) { }
-    }
-
-    function showBanner(text) {
-      banner.textContent = text;
-      banner.hidden = false;
-      clearTimeout(bannerTimer);
-      bannerTimer = setTimeout(function () { banner.hidden = true; }, 8000);
-      beep();
-    }
-
-    function formatTime(iso) {
-      var d = new Date(iso);
-      return isNaN(d) ? "" : d.toLocaleTimeString();
-    }
-
-    function renderEvents() {
-      var events = EyeTalkStore.getEvents().slice().reverse(); // newest first
-      var newest = events.length ? events[0] : null;
-
-      if (!firstRender && newest && newest.id !== lastSeenId && newest.urgent) {
-        showBanner("URGENT: " + (newest.text || "the patient needs help now!"));
-      }
-      lastSeenId = newest ? newest.id : null;
-      firstRender = false;
-
-      if (onlyUrgent.checked) {
-        events = events.filter(function (e) { return e.urgent; });
+    <style>
+      .patient-bar {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 12px 24px;
+        background: #fff;
+        flex-wrap: wrap;
       }
 
-      eventsBody.innerHTML = "";
-      events.forEach(function (e) {
-        var row = document.createElement("tr");
-        if (e.urgent) row.className = "urgent-row";
-        [formatTime(e.time), e.type, e.text, e.urgent ? "YES" : ""].forEach(function (cell) {
-          var td = document.createElement("td");
-          td.textContent = cell;
-          row.appendChild(td);
+      .patient-bar select {
+        width: auto;
+        min-width: 220px;
+        margin: 0;
+      }
+
+      .patient-bar button {
+        margin: 0;
+      }
+
+      .summary {
+        background: #e8eef7;
+        padding: 12px;
+        border-radius: 8px;
+        font-weight: bold;
+        margin: 8px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- LOGIN SCREEN -->
+
+    <section id="login-screen">
+      <div class="card">
+        <h1>EyeTalk Caregiver</h1>
+
+        <p class="hint">Demo login only. This is not real security.</p>
+
+        <label for="username">Username</label>
+
+        <input id="username" type="text" autocomplete="off" />
+
+        <label for="password">Password</label>
+
+        <input id="password" type="password" />
+
+        <button id="login-btn" type="button">Log in</button>
+
+        <p id="login-error" class="error"></p>
+      </div>
+    </section>
+
+    <!-- MAIN APP -->
+
+    <section id="app-screen" hidden>
+      <header class="topbar">
+        <h1>EyeTalk Caregiver</h1>
+
+        <button id="logout-btn" type="button">Log out</button>
+      </header>
+
+      <!-- PATIENT PICKER (backend): choose which patient this page shows -->
+
+      <div class="patient-bar">
+        <label for="patient-select" class="inline">Patient:</label>
+
+        <select id="patient-select">
+          <option value="">-- choose a patient --</option>
+        </select>
+
+        <button id="new-patient-btn" type="button">+ New patient</button>
+
+        <span id="patient-msg" class="hint"></span>
+      </div>
+
+      <nav class="tabs">
+        <button id="tab-profile" class="tab active" type="button">
+          Profile
+        </button>
+
+        <button id="tab-dashboard" class="tab" type="button">
+          Live Dashboard
+        </button>
+      </nav>
+
+      <main>
+        <!-- TAB 1: PROFILE -->
+
+        <section id="panel-profile">
+          <h2>Patient profile</h2>
+
+          <p class="hint">Use fake patient data only.</p>
+
+          <form id="profile-form" autocomplete="off">
+            <label for="f-name">Patient name</label>
+
+            <input id="f-name" type="text" />
+
+            <label for="f-age">Age</label>
+
+            <input id="f-age" type="number" min="0" max="120" />
+
+            <label for="f-language">Language the patient speaks</label>
+
+            <select id="f-language">
+              <option value="en">English</option>
+
+              <option value="kn">Kannada</option>
+
+              <option value="hi">Hindi</option>
+
+              <option value="ml">Malayalam</option>
+            </select>
+
+            <label for="f-condition">Medical condition</label>
+
+            <textarea id="f-condition" rows="3"></textarea>
+
+            <label for="f-caregiverName">Caregiver name</label>
+
+            <input id="f-caregiverName" type="text" />
+
+            <label for="f-caregiverPhone">Caregiver phone</label>
+
+            <input id="f-caregiverPhone" type="text" />
+
+            <h2>Background (helps the AI)</h2>
+
+            <label for="f-occupation">Occupation</label>
+
+            <input id="f-occupation" type="text" />
+
+            <label for="f-responsibilities">Everyday responsibilities</label>
+
+            <textarea id="f-responsibilities" rows="3"></textarea>
+
+            <label for="f-commonProblems">Common problems</label>
+
+            <textarea id="f-commonProblems" rows="3"></textarea>
+
+            <label for="f-notes">Notes</label>
+
+            <textarea id="f-notes" rows="3"></textarea>
+
+            <button id="save-btn" type="submit">Save profile</button>
+
+            <button id="demo-btn" type="button" class="secondary">
+              Load demo patient
+            </button>
+
+            <p id="save-msg" class="ok"></p>
+          </form>
+        </section>
+
+        <!-- TAB 2: LIVE DASHBOARD -->
+
+        <section id="panel-dashboard" hidden>
+          <div id="urgent-banner" hidden>
+            URGENT: the patient needs help now!
+          </div>
+
+          <h2>Live dashboard</h2>
+
+          <div id="summary" class="summary"></div>
+
+          <p class="hint">
+            Updates by itself when the patient page sends something.
+          </p>
+
+          <div class="dash-actions">
+            <label class="inline"
+              ><input id="only-urgent" type="checkbox" /> Urgent only</label
+            >
+
+            <button id="test-btn" type="button" class="secondary">
+              Add test event
+            </button>
+
+            <button id="clear-btn" type="button" class="secondary">
+              Clear all events
+            </button>
+          </div>
+
+          <table id="events-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Type</th>
+                <th>Message</th>
+                <th>Urgent</th>
+              </tr>
+            </thead>
+
+            <tbody id="events-body"></tbody>
+          </table>
+
+          <p id="no-events" class="hint">No events yet.</p>
+        </section>
+      </main>
+    </section>
+
+    <script>
+      window.EYETALK_TAB_PATIENT = true; // this tab keeps its own patient choice
+    </script>
+
+    <script src="js/store.js"></script>
+
+    <script>
+      // ---------- LOGIN (demo only, not real security) ----------
+
+      var DEMO_USER = "nurse";
+
+      var DEMO_PASS = "eyetalk123";
+
+      var loginScreen = document.getElementById("login-screen");
+
+      var appScreen = document.getElementById("app-screen");
+
+      var errorBox = document.getElementById("login-error");
+
+      function showScreen() {
+        var loggedIn = sessionStorage.getItem("eyetalkCaregiver") === "yes";
+
+        loginScreen.hidden = loggedIn;
+
+        appScreen.hidden = !loggedIn;
+      }
+
+      document
+        .getElementById("login-btn")
+        .addEventListener("click", function () {
+          var u = document.getElementById("username").value.trim();
+
+          var p = document.getElementById("password").value;
+
+          if (u === DEMO_USER && p === DEMO_PASS) {
+            sessionStorage.setItem("eyetalkCaregiver", "yes");
+
+            errorBox.textContent = "";
+
+            showScreen();
+          } else {
+            errorBox.textContent = "Wrong username or password.";
+          }
         });
-        eventsBody.appendChild(row);
+
+      document
+        .getElementById("logout-btn")
+        .addEventListener("click", function () {
+          sessionStorage.removeItem("eyetalkCaregiver");
+
+          showScreen();
+        });
+
+      // ---------- TABS ----------
+
+      var tabProfile = document.getElementById("tab-profile");
+
+      var tabDashboard = document.getElementById("tab-dashboard");
+
+      var panelProfile = document.getElementById("panel-profile");
+
+      var panelDashboard = document.getElementById("panel-dashboard");
+
+      function showTab(name) {
+        var isProfile = name === "profile";
+
+        panelProfile.hidden = !isProfile;
+
+        panelDashboard.hidden = isProfile;
+
+        tabProfile.classList.toggle("active", isProfile);
+
+        tabDashboard.classList.toggle("active", !isProfile);
+      }
+
+      tabProfile.addEventListener("click", function () {
+        showTab("profile");
       });
-      noEvents.hidden = events.length > 0;
-    }
 
-    onlyUrgent.addEventListener("change", renderEvents);
-
-    document.getElementById("test-btn").addEventListener("click", function () {
-      var urgent = confirm("Make this test event URGENT? OK = urgent, Cancel = normal");
-      EyeTalkStore.addEvent({
-        type: urgent ? "pain" : "need",
-        text: urgent ? "Test: pain level 9, chest" : "Test: water",
-        urgent: urgent
+      tabDashboard.addEventListener("click", function () {
+        showTab("dashboard");
       });
-    });
 
-    document.getElementById("clear-btn").addEventListener("click", function () {
-      if (confirm("Delete all events?")) EyeTalkStore.clearEvents();
-    });
+      // ---------- PROFILE FORM ----------
 
-    EyeTalkStore.onChange(function (change) {
-      if (change.kind === "events" || change.kind === "all") renderEvents();
-    });
+      var FIELDS = [
+        "name",
+        "age",
+        "language",
+        "condition",
+        "caregiverName",
 
-    // ---------- START ----------
-    fillForm(EyeTalkStore.getProfile());
-    renderEvents();
-    showScreen();
-  </script>
-</body>
+        "caregiverPhone",
+        "occupation",
+        "responsibilities",
+
+        "commonProblems",
+        "notes",
+      ];
+
+      function fillForm(profile) {
+        profile = profile || {};
+
+        FIELDS.forEach(function (field) {
+          var box = document.getElementById("f-" + field);
+
+          if (!box) return;
+
+          var value = profile[field];
+
+          box.value =
+            value === undefined || value === null
+              ? field === "language"
+                ? "en"
+                : ""
+              : value;
+        });
+      }
+
+      function readForm() {
+        var profile = {};
+
+        FIELDS.forEach(function (field) {
+          profile[field] = document.getElementById("f-" + field).value.trim();
+        });
+
+        return profile;
+      }
+
+      document
+        .getElementById("profile-form")
+        .addEventListener("submit", function (e) {
+          e.preventDefault();
+
+          if (!EyeTalkStore.getCurrentPatient()) {
+            alert("Choose or create a patient first.");
+            return;
+          }
+
+          EyeTalkStore.saveProfile(readForm());
+
+          loadPatientList(); // name may have changed
+
+          var msg = document.getElementById("save-msg");
+
+          msg.textContent = "Saved.";
+
+          setTimeout(function () {
+            msg.textContent = "";
+          }, 2500);
+        });
+
+      // ---------- LOAD DEMO PATIENT (fake data only) ----------
+
+      var DEMO_PATIENT = {
+        name: "Meera Kulkarni",
+
+        age: "52",
+
+        language: "en",
+
+        condition:
+          "Recovering from a stroke. Cannot speak or move arms and legs. Can move eyes.",
+
+        caregiverName: "Rohan Kulkarni",
+
+        caregiverPhone: "90000 00000",
+
+        occupation: "School teacher (Class 8 Science)",
+
+        responsibilities:
+          "Prepares lessons, grades tests, emails parents and the school office.",
+
+        commonProblems:
+          "Throat dryness, back pain when lying flat, feels cold at night.",
+
+        notes: "Likes to be addressed as Madam. Family visits in the evening.",
+      };
+
+      document
+        .getElementById("demo-btn")
+        .addEventListener("click", function () {
+          fillForm(DEMO_PATIENT);
+
+          document.getElementById("save-msg").textContent =
+            "Demo patient loaded. Click Save profile to keep it.";
+        });
+
+      // ---------- LIVE DASHBOARD ----------
+
+      var eventsBody = document.getElementById("events-body");
+
+      var noEvents = document.getElementById("no-events");
+
+      var banner = document.getElementById("urgent-banner");
+
+      var onlyUrgent = document.getElementById("only-urgent");
+
+      var lastSeenId = null;
+
+      var firstRender = true;
+
+      var bannerTimer = null;
+
+      // Short beep (browsers may stay silent until you click on the page once).
+
+      function beep() {
+        try {
+          var ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+          var osc = ctx.createOscillator();
+
+          osc.frequency.value = 880;
+
+          osc.connect(ctx.destination);
+
+          osc.start();
+
+          setTimeout(function () {
+            osc.stop();
+            ctx.close();
+          }, 400);
+        } catch (err) {}
+      }
+
+      function showBanner(text) {
+        banner.textContent = text;
+
+        banner.hidden = false;
+
+        clearTimeout(bannerTimer);
+
+        bannerTimer = setTimeout(function () {
+          banner.hidden = true;
+        }, 8000);
+
+        beep();
+      }
+
+      function formatTime(iso) {
+        var d = new Date(iso);
+
+        return isNaN(d) ? "" : d.toLocaleTimeString();
+      }
+
+      function renderEvents() {
+        var events = EyeTalkStore.getEvents().slice().reverse(); // newest first
+
+        var newest = events.length ? events[0] : null;
+
+        if (
+          !firstRender &&
+          newest &&
+          newest.id !== lastSeenId &&
+          newest.urgent
+        ) {
+          showBanner(
+            "URGENT: " + (newest.text || "the patient needs help now!"),
+          );
+        }
+
+        lastSeenId = newest ? newest.id : null;
+
+        firstRender = false;
+
+        // Summary counts for this patient
+
+        var all = EyeTalkStore.getEvents();
+
+        function countOf(type) {
+          return all.filter(function (e) {
+            return e.type === type;
+          }).length;
+        }
+
+        var emergencies = all.filter(function (e) {
+          return e.type === "emergency" && !(e.extra && e.extra.cancelled);
+        });
+
+        var lastEm = emergencies.length
+          ? formatTime(emergencies[emergencies.length - 1].time)
+          : "never";
+
+        document.getElementById("summary").textContent =
+          "Needs: " +
+          countOf("need") +
+          "  |  Pain reports: " +
+          countOf("pain") +
+          "  |  Emergencies: " +
+          emergencies.length +
+          " (last: " +
+          lastEm +
+          ")" +
+          "  |  Typed messages: " +
+          countOf("custom");
+
+        if (onlyUrgent.checked) {
+          events = events.filter(function (e) {
+            return e.urgent;
+          });
+        }
+
+        eventsBody.innerHTML = "";
+
+        events.forEach(function (e) {
+          var row = document.createElement("tr");
+
+          if (e.urgent) row.className = "urgent-row";
+
+          [formatTime(e.time), e.type, e.text, e.urgent ? "YES" : ""].forEach(
+            function (cell) {
+              var td = document.createElement("td");
+
+              td.textContent = cell;
+
+              row.appendChild(td);
+            },
+          );
+
+          eventsBody.appendChild(row);
+        });
+
+        noEvents.hidden = events.length > 0;
+      }
+
+      onlyUrgent.addEventListener("change", renderEvents);
+
+      document
+        .getElementById("test-btn")
+        .addEventListener("click", function () {
+          var urgent = confirm(
+            "Make this test event URGENT? OK = urgent, Cancel = normal",
+          );
+
+          EyeTalkStore.addEvent({
+            type: urgent ? "pain" : "need",
+
+            text: urgent ? "Test: pain level 9, chest" : "Test: water",
+
+            urgent: urgent,
+          });
+        });
+
+      document
+        .getElementById("clear-btn")
+        .addEventListener("click", function () {
+          if (confirm("Delete all events?")) EyeTalkStore.clearEvents();
+        });
+
+      EyeTalkStore.onChange(function (change) {
+        if (change.kind === "events" || change.kind === "all") renderEvents();
+      });
+
+      // ---------- PATIENTS (backend) ----------
+
+      var patientSelect = document.getElementById("patient-select");
+
+      var patientMsg = document.getElementById("patient-msg");
+
+      function loadPatientList(selectId) {
+        EyeTalkStore.listPatients().then(function (list) {
+          patientSelect.innerHTML =
+            '<option value="">-- choose a patient --</option>';
+
+          list.forEach(function (p) {
+            var opt = document.createElement("option");
+
+            opt.value = p.id;
+
+            opt.textContent = p.name;
+
+            patientSelect.appendChild(opt);
+          });
+
+          patientSelect.value =
+            selectId || EyeTalkStore.getCurrentPatient() || "";
+
+          if (!list.length)
+            patientMsg.textContent = "No patients yet. Click + New patient.";
+        });
+      }
+
+      patientSelect.addEventListener("change", function () {
+        EyeTalkStore.setCurrentPatient(patientSelect.value || null);
+
+        patientMsg.textContent = patientSelect.value ? "Loading..." : "";
+
+        // give the backend a moment, then show this patient's data
+
+        setTimeout(function () {
+          fillForm(EyeTalkStore.getProfile());
+
+          firstRender = true;
+
+          renderEvents();
+
+          patientMsg.textContent = "";
+        }, 800);
+      });
+
+      document
+        .getElementById("new-patient-btn")
+        .addEventListener("click", function () {
+          var name = prompt("New patient's name:");
+
+          if (!name || !name.trim()) return;
+
+          patientMsg.textContent = "Creating...";
+
+          EyeTalkStore.createPatient({
+            name: name.trim(),
+            language: "en",
+          }).then(function (id) {
+            if (!id) {
+              patientMsg.textContent =
+                "Could not create (is netlify dev running?)";
+              return;
+            }
+
+            EyeTalkStore.setCurrentPatient(id);
+
+            loadPatientList(id);
+
+            fillForm({ name: name.trim(), language: "en" });
+
+            renderEvents();
+
+            showTab("profile");
+
+            patientMsg.textContent =
+              "Created. Fill in the profile and click Save profile.";
+          });
+        });
+
+      loadPatientList();
+
+      // ---------- START ----------
+
+      fillForm(EyeTalkStore.getProfile());
+
+      renderEvents();
+
+      showScreen();
+    </script>
+  </body>
 </html>

@@ -1,66 +1,96 @@
-// OWNER: Sanvith | EyeTalkStore: saves profile and events (localStorage now, Firebase later)
-// OWNER: Sanvith | EyeTalkStore: saves the patient profile and the event log
+// OWNER: Sanvith (backend sync added by Ishani) | EyeTalkStore: profile + events, per patient
 // ---------------------------------------------------------------------------
-// Everyone saves and reads data ONLY through this file. Right now it uses the
-// browser's localStorage. Later (Step 2) the inside can switch to Firebase
-// without changing any of the function names below.
+// Everyone saves and reads data ONLY through this file.
+// NEW: data is saved per PATIENT and synced to the backend (netlify/functions/data.mjs),
+// so the caregiver can see it from any device. localStorage is kept as a fast copy,
+// so all the old functions still work exactly the same way.
 //
-// PUBLIC FUNCTIONS (global object: EyeTalkStore)
-//   getProfile()               -> profile object, or null if none saved yet
-//   saveProfile(profile)       -> saves the profile, returns what was saved
-//   addEvent({type, text, urgent, extra}) -> saves one event, returns it
-//   getEvents()                -> array of events (oldest first, newest last)
-//   clearEvents()              -> deletes all events
-//   onChange(callback)         -> callback runs when anything changes, even
-//                                 from another tab. Returns a function that
-//                                 stops listening.
-//   getSetting(name, fallback) / setSetting(name, value) -> small settings
-//                                 such as scan speed and eye calibration
+// OLD PUBLIC FUNCTIONS (unchanged)
+//   getProfile() / saveProfile(profile)
+//   addEvent({type, text, urgent, extra}) / getEvents() / clearEvents()
+//   onChange(callback) / getSetting(name, fallback) / setSetting(name, value)
 //
-// Event types: need, pain, talk, work, custom, emergency
-// Profile fields: name, age, language (en|kn|hi|ml), condition, caregiverName,
-//   caregiverPhone, occupation, responsibilities, commonProblems, notes
+// NEW PUBLIC FUNCTIONS
+//   listPatients()            -> Promise of [{id, name}]
+//   createPatient(profile)    -> Promise of the new id
+//   setCurrentPatient(id)     -> this browser now saves data for that patient
+//   getCurrentPatient()       -> id or null
+//   loadPatient(id)           -> Promise of {profile, events} (caregiver view, any patient)
+//
+// If no patient is chosen (or the backend is not running, e.g. Live Server),
+// everything still works locally like before.
 // ---------------------------------------------------------------------------
-
 (function () {
   "use strict";
 
-  // The names under which data is stored in the browser.
-  var PROFILE_KEY = "eyetalk.profile";
-  var EVENTS_KEY = "eyetalk.events";
+  var API = "/.netlify/functions/data";
+
+  var CURRENT_KEY = "eyetalk.currentPatient";
+
   var SETTINGS_KEY = "eyetalk.settings";
 
-  var MAX_EVENTS = 500; // keep only the newest 500 events so storage never fills up
+  var MAX_EVENTS = 500;
+
+  var POLL_MS = 3000; // check the backend for new data every 3 seconds
+
   var VALID_TYPES = ["need", "pain", "talk", "work", "custom", "emergency"];
 
-  // Functions that want to be told when data changes.
   var listeners = [];
+
+  // Keys depend on the current patient, e.g. "eyetalk.events.lq3k9x-a8f2"
+
+  // The caregiver page sets window.EYETALK_TAB_PATIENT = true before loading this file,
+
+  // so its choice stays in that tab only and never changes the patient laptop's patient.
+
+  function currentStorage() {
+    return window.EYETALK_TAB_PATIENT ? sessionStorage : localStorage;
+  }
+
+  function getCurrentPatient() {
+    try {
+      return currentStorage().getItem(CURRENT_KEY) || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function profileKey() {
+    var p = getCurrentPatient();
+    return p ? "eyetalk.profile." + p : "eyetalk.profile";
+  }
+
+  function eventsKey() {
+    var p = getCurrentPatient();
+    return p ? "eyetalk.events." + p : "eyetalk.events";
+  }
 
   // ---- small helpers -------------------------------------------------------
 
-  // Read JSON from localStorage. If anything goes wrong, return the fallback.
   function readJSON(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
+
       return raw ? JSON.parse(raw) : fallback;
     } catch (err) {
       console.warn("EyeTalkStore: could not read " + key, err);
+
       return fallback;
     }
   }
 
-  // Write JSON to localStorage. Returns true if it worked.
   function writeJSON(key, value) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
+
       return true;
     } catch (err) {
       console.warn("EyeTalkStore: could not write " + key, err);
+
       return false;
     }
   }
 
-  // Tell every listener that something changed.
   function notify(change) {
     listeners.slice().forEach(function (callback) {
       try {
@@ -71,82 +101,237 @@
     });
   }
 
-  // A unique id for each event, for example "lq3k9x-a8f2zq".
   function makeId() {
-    return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+    return (
+      Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8)
+    );
+  }
+
+  // Send something to the backend. Never throws: if it fails we keep the local copy.
+
+  function post(body) {
+    return fetch(API, { method: "POST", body: JSON.stringify(body) })
+      .then(function (r) {
+        return r.json();
+      })
+
+      .catch(function (err) {
+        console.warn("EyeTalkStore: backend not reachable", err);
+        return null;
+      });
+  }
+
+  function get(query) {
+    return fetch(API + "?" + query)
+      .then(function (r) {
+        return r.ok ? r.json() : null;
+      })
+
+      .catch(function () {
+        return null;
+      });
   }
 
   // ---- profile -------------------------------------------------------------
 
   function getProfile() {
-    return readJSON(PROFILE_KEY, null);
+    return readJSON(profileKey(), null);
   }
 
   function saveProfile(profile) {
-    var toSave = Object.assign({}, profile, { updated: new Date().toISOString() });
-    writeJSON(PROFILE_KEY, toSave);
+    var toSave = Object.assign({}, profile, {
+      updated: new Date().toISOString(),
+    });
+
+    writeJSON(profileKey(), toSave);
+
+    var p = getCurrentPatient();
+
+    if (p) post({ action: "saveProfile", id: p, profile: toSave });
+
     notify({ kind: "profile" });
+
     return toSave;
   }
 
   // ---- events --------------------------------------------------------------
 
   function getEvents() {
-    return readJSON(EVENTS_KEY, []);
+    return readJSON(eventsKey(), []);
   }
 
   function addEvent(data) {
     data = data || {};
+
     var type = data.type;
 
     if (VALID_TYPES.indexOf(type) === -1) {
       console.warn(
-        'EyeTalkStore: unknown event type "' + type + '". Saving it as "custom". Valid types: ' +
-          VALID_TYPES.join(", ")
+        'EyeTalkStore: unknown event type "' +
+          type +
+          '". Saving it as "custom".',
       );
+
       type = "custom";
     }
 
     var event = {
       id: makeId(),
+
       time: new Date().toISOString(),
+
       type: type,
+
       text: String(data.text || ""),
+
       urgent: !!data.urgent,
+
       extra: data.extra || {},
     };
 
     var events = getEvents();
+
     events.push(event);
-    if (events.length > MAX_EVENTS) {
+
+    if (events.length > MAX_EVENTS)
       events = events.slice(events.length - MAX_EVENTS);
-    }
-    writeJSON(EVENTS_KEY, events);
+
+    writeJSON(eventsKey(), events);
+
+    var p = getCurrentPatient();
+
+    if (p) post({ action: "addEvent", id: p, event: event });
+
     notify({ kind: "events", event: event });
+
     return event;
   }
 
   function clearEvents() {
     try {
-      localStorage.removeItem(EVENTS_KEY);
+      localStorage.removeItem(eventsKey());
     } catch (err) {
-      console.warn("EyeTalkStore: could not clear events", err);
+      /* ignore */
     }
+
+    var p = getCurrentPatient();
+
+    if (p) post({ action: "clearEvents", id: p });
+
     notify({ kind: "events" });
   }
 
-  // ---- settings (scan speed, calibration values, ...) ----------------------
+  // ---- settings (stay on this device only) ---------------------------------
 
   function getSetting(name, fallback) {
     var settings = readJSON(SETTINGS_KEY, {});
-    return Object.prototype.hasOwnProperty.call(settings, name) ? settings[name] : fallback;
+
+    return Object.prototype.hasOwnProperty.call(settings, name)
+      ? settings[name]
+      : fallback;
   }
 
   function setSetting(name, value) {
     var settings = readJSON(SETTINGS_KEY, {});
+
     settings[name] = value;
+
     writeJSON(SETTINGS_KEY, settings);
+
     notify({ kind: "settings", name: name });
+  }
+
+  // ---- patients (NEW) ------------------------------------------------------
+
+  function listPatients() {
+    return get("action=patients").then(function (list) {
+      return list || [];
+    });
+  }
+
+  function createPatient(profile) {
+    return post({ action: "createPatient", profile: profile }).then(
+      function (res) {
+        return res && res.id ? res.id : null;
+      },
+    );
+  }
+
+  function setCurrentPatient(id) {
+    try {
+      if (id) currentStorage().setItem(CURRENT_KEY, id);
+      else currentStorage().removeItem(CURRENT_KEY);
+    } catch (e) {
+      /* ignore */
+    }
+
+    notify({ kind: "all" });
+
+    syncNow();
+  }
+
+  function loadPatient(id) {
+    return get("action=get&id=" + encodeURIComponent(id)).then(function (data) {
+      return data || { profile: null, events: [] };
+    });
+  }
+
+  // ---- syncing with the backend --------------------------------------------
+
+  // Every few seconds: download the current patient's data. Events are merged by id,
+
+  // so an event that is still on its way to the server is never lost.
+
+  function syncNow() {
+    var p = getCurrentPatient();
+
+    if (!p) return;
+
+    loadPatient(p).then(function (data) {
+      if (!data || getCurrentPatient() !== p) return;
+
+      if (
+        data.profile &&
+        JSON.stringify(data.profile) !== JSON.stringify(getProfile())
+      ) {
+        writeJSON(profileKey(), data.profile);
+
+        notify({ kind: "profile" });
+      }
+
+      var local = getEvents();
+
+      var byId = {};
+
+      (data.events || []).concat(local).forEach(function (e) {
+        if (e && e.id) byId[e.id] = e;
+      });
+
+      var merged = Object.keys(byId)
+        .map(function (k) {
+          return byId[k];
+        })
+
+        .sort(function (a, b) {
+          return a.time < b.time ? -1 : 1;
+        })
+
+        .slice(-MAX_EVENTS);
+
+      if (merged.length !== local.length) {
+        writeJSON(eventsKey(), merged);
+
+        notify({ kind: "events", event: merged[merged.length - 1] });
+      }
+    });
+  }
+
+  // Only the top page polls (not every iframe screen)
+
+  if (window.top === window) {
+    setInterval(syncNow, POLL_MS);
+
+    syncNow();
   }
 
   // ---- listening for changes -----------------------------------------------
@@ -154,36 +339,57 @@
   function onChange(callback) {
     if (typeof callback !== "function") {
       console.warn("EyeTalkStore.onChange needs a function");
+
       return function () {};
     }
+
     listeners.push(callback);
-    // Return a function that removes this listener again.
+
     return function stopListening() {
       var index = listeners.indexOf(callback);
+
       if (index !== -1) listeners.splice(index, 1);
     };
   }
 
-  // The browser fires "storage" when ANOTHER tab or iframe changes localStorage.
-  // This is how the caregiver tab learns about what the patient tab saved.
+  // Another tab or iframe changed localStorage
+
   window.addEventListener("storage", function (e) {
-    if (e.key === PROFILE_KEY) notify({ kind: "profile" });
-    else if (e.key === EVENTS_KEY) notify({ kind: "events" });
+    if (e.key === profileKey()) notify({ kind: "profile" });
+    else if (e.key === eventsKey()) notify({ kind: "events" });
     else if (e.key === SETTINGS_KEY) notify({ kind: "settings" });
-    else if (e.key === null) notify({ kind: "all" }); // storage was cleared completely
+    else if (e.key === CURRENT_KEY || e.key === null) notify({ kind: "all" });
   });
 
   // ---- make it available to every page -------------------------------------
 
   window.EyeTalkStore = {
     getProfile: getProfile,
+
     saveProfile: saveProfile,
+
     addEvent: addEvent,
+
     getEvents: getEvents,
+
     clearEvents: clearEvents,
+
     onChange: onChange,
+
     getSetting: getSetting,
+
     setSetting: setSetting,
+
+    listPatients: listPatients,
+
+    createPatient: createPatient,
+
+    setCurrentPatient: setCurrentPatient,
+
+    getCurrentPatient: getCurrentPatient,
+
+    loadPatient: loadPatient,
+
     EVENT_TYPES: VALID_TYPES,
   };
 })();
