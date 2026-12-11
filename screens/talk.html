@@ -15,6 +15,7 @@
     <p>Nurse asked:</p>
 
     <h2 id="question">(pick a question)</h2>
+    <button class="selectable" onclick="listen()">🎤 Listen to nurse</button>
 
     <div id="samples">
       <button class="selectable" onclick="ask('Are you hungry?')">
@@ -55,6 +56,25 @@
 
           box.appendChild(btn);
         });
+      }
+      function listen() {
+        const Speech =
+          window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!Speech) {
+          alert(
+            "Mic not supported here. Use Chrome, or tap a sample question.",
+          );
+          return;
+        }
+        const rec = new Speech();
+        rec.lang = "en-IN";
+        document.getElementById("question").textContent = "Listening...";
+        rec.onresult = (event) => ask(event.results[0][0].transcript);
+        rec.onerror = () => {
+          document.getElementById("question").textContent =
+            "Didn't catch that. Tap a sample question.";
+        };
+        rec.start();
       }
     </script>
   </body>
