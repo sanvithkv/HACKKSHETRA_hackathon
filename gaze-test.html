@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Gaze test</title>
+<body style="background:#111;color:#fff;font:24px Arial;text-align:center">
+<h1 id="msg">Press Start, then follow the voice</h1>
+<button id="go" style="font-size:32px">Start</button><br>
+<video id="cam" muted playsinline width="320"></video>
+<pre id="out"></pre>
+<script type="module">
+// Test page only. Measures left, right, up, down and blink scores. Do not push.
+import { FaceLandmarker, FilesetResolver } from './models/mediapipe/vision_bundle.mjs';
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(done => setTimeout(done, ms));
+const NAMES = ['left', 'right', 'up', 'down', 'blink'];
+let now = null;
+
+async function run() {
+  $('go').disabled = true;
+  $('msg').textContent = 'Loading...';
+  const cam = $('cam');
+  cam.srcObject = await navigator.mediaDevices.getUserMedia({ video: true });
+  await cam.play();
+  const files = await FilesetResolver.forVisionTasks('./models/mediapipe/wasm');
+  const model = await FaceLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: './models/face_landmarker.task' },
+    runningMode: 'VIDEO', outputFaceBlendshapes: true
+  });
+
+  (function frame() {
+    const shapes = model.detectForVideo(cam, performance.now()).faceBlendshapes?.[0]?.categories;
+    const s = name => shapes.find(c => c.categoryName === name).score;
+    const avg = (a, b) => (s(a) + s(b)) / 2;
+    now = shapes ? {
+      left: avg('eyeLookOutLeft', 'eyeLookInRight'),
+      right: avg('eyeLookInLeft', 'eyeLookOutRight'),
+      up: avg('eyeLookUpLeft', 'eyeLookUpRight'),
+      down: avg('eyeLookDownLeft', 'eyeLookDownRight'),
+      blink: avg('eyeBlinkLeft', 'eyeBlinkRight')
+    } : null;
+    requestAnimationFrame(frame);
+  })();
+
+  for (let round = 1; round <= 3; round++) {
+    $('out').textContent += `--- round ${round}\n`;
+    for (const where of ['CENTRE', 'LEFT', 'RIGHT', 'UP', 'DOWN']) {
+      $('msg').textContent = 'Look ' + where;
+      speechSynthesis.speak(new SpeechSynthesisUtterance('Look ' + where));
+      await wait(2000);
+      const sum = { left: 0, right: 0, up: 0, down: 0, blink: 0 };
+      let n = 0;
+      for (let i = 0; i < 20; i++) {
+        if (now) { NAMES.forEach(k => sum[k] += now[k]); n++; }
+        await wait(100);
+      }
+      $('out').textContent += where.padEnd(7) +
+        (n ? NAMES.map(k => `${k} ${(sum[k] / n).toFixed(2)}`).join('  ') : 'no face') + '\n';
+    }
+  }
+  $('msg').textContent = 'Done';
+  speechSynthesis.speak(new SpeechSynthesisUtterance('Done'));
+}
+$('go').onclick = () => run().catch(e => $('msg').textContent = 'Error: ' + e.message);
+</script>
