@@ -1,241 +1,325 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- OWNER: Ishani | Email module -->
+  <title>EyeTalk - Email</title>
+  <link rel="stylesheet" href="../css/shared.css" />
+  <style>
+    [hidden] { display: none !important; }
+    .screen { padding: 16px; gap: 16px; }
+    h2 { text-align: center; font-size: 32px; overflow-wrap: anywhere; }
+    .grid { grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(100px, 1fr); gap: 16px; }
+    .grid.four { grid-template-columns: repeat(4, 1fr); }
+    .tile { font-size: 32px; }
+    .tile small { font-size: 22px; color: var(--focus); }
 
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    #note { text-align: center; font-size: 24px; color: var(--focus); }
+    #body { white-space: pre-wrap; font: inherit; font-size: 24px; background: var(--tile);
+      border-radius: 16px; padding: 16px; max-height: 40vh; overflow: auto; }
+  </style>
+</head>
+<body>
+  <main class="screen">
+    <h1>Email</h1>
+    <h2 id="title"></h2>
+    <p id="note" hidden></p>
+    <pre id="body" hidden></pre>
+    <div class="grid" id="grid"></div>
+  </main>
 
-    <!-- OWNER: Ishani | Email module -->
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+  <script src="../js/store.js"></script>
 
-    <title>EyeTalk - Email</title>
+  <script src="../js/keyboard.js"></script>
+  <script src="../js/ai.js"></script>
+  <script>
+    // EmailJS codes (safe to keep in code)
+    const EMAILJS_SERVICE = "service_ocji4ce";
+    const EMAILJS_TEMPLATE = "template_jxhcodh";
+    if (window.emailjs) emailjs.init({ publicKey: "UAFfve9EoShPHGc7C" });
 
-    <link rel="stylesheet" href="../css/shared.css" />
+    const title = document.getElementById("title");
+    const note = document.getElementById("note");
+    const bodyBox = document.getElementById("body");
+    const grid = document.getElementById("grid");
+    let topic = "", toName = "", toEmail = "", draft = null, own = false, ownText = "";
 
-    <style>
-      .screen {
-        padding: 16px;
-        gap: 16px;
+    const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+
+    // Show a heading and [label, action] buttons
+    function show(heading, items, layout = "") {
+      title.textContent = heading;
+      note.hidden = true;
+      bodyBox.hidden = true;
+      grid.className = "grid " + layout;
+      grid.innerHTML = "";
+      items.forEach(([label, action]) => {
+        const button = document.createElement("button");
+        button.className = "tile selectable";
+        button.textContent = label;
+        button.onclick = action;
+        grid.appendChild(button);
+      });
+    }
+
+
+    // Opens the shared keyboard. keep = true continues the old text.
+    function typeText(heading, key, onDone, keep) {
+      note.hidden = true;
+      bodyBox.hidden = true;
+      grid.className = "grid four";
+      if (!keep) EyeTalkStore.setSetting(key, "");
+      EyeKeyboard.open({ title, grid, key, heading, onDone });
+    }
+
+    // ---------- 1. topic ----------
+    function topics() {
+      const items = ["Leave", "Meeting", "Thanks", "Report", "Reschedule"].map((name) =>
+        [name, () => { topic = name.toLowerCase(); people(); }]);
+      items.push(["⌨️ My own topic", () => typeText("Type the topic", "email-topic", (text) => {
+        if (!text) return topics();
+        topic = text;
+
+        people();
+      })]);
+      show("What is the email about?", items);
+    }
+
+    // ---------- 2. person ----------
+    function people() {
+      const items = ["Manager", "Team", "Family"].map((name) => [name, () => choosePerson(name)]);
+      items.push(["⌨️ Someone else", () => typeText("Type their name", "email-name", (text) => {
+        const name = text.replace(/\./g, "").trim();
+        if (!name) return people();
+        choosePerson(name.split(" ").map(capital).join(" "));
+      })]);
+      items.push(["⬅ Topics", topics]);
+      show("Who is it for?", items);
+    }
+
+
+    // ---------- 3. address (remembered for next time) ----------
+    function choosePerson(name) {
+      toName = name;
+      const saved = EyeTalkStore.getSetting("email-book", {})[name];
+      if (!saved) return address("");
+      show(name + ": " + saved, [
+        ["✅ Use this address", () => useAddress(saved)],
+        ["✏️ Change it", () => address("")],
+        ["⬅ People", people],
+      ]);
+    }
+
+    function address(value) {
+      const group = (label, keys) => [label, () => {
+        const items = Array.from(keys).map((k) => [k, () => address(value + k)]);
+
+        items.push(["⬅ Back", () => address(value)]);
+        show(value || "Pick one", items, "four");
+      }];
+      show(value || "Email address of " + toName, [
+        group("a – f", "abcdef"), group("g – l", "ghijkl"), group("m – r", "mnopqr"),
+        group("s – x", "stuvwx"), group("y z", "yz"),
+        ["123 @ .", () => symbols(value)],
+        ["⌫ Delete", () => (value ? address(value.slice(0, -1)) : people())],
+        ["✅ Done", () => {
+          if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) useAddress(value);
+          else title.textContent = "Not a full address yet: " + value;
+        }],
+      ], "four");
+    }
+
+    function symbols(value) {
+
+      const add = (text) => [text, () => address(value + text)];
+      const digits = (label, keys) => [label, () => {
+        const items = Array.from(keys).map((k) => add(k));
+        items.push(["⬅ Back", () => symbols(value)]);
+        show(value || "Pick a number", items, "four");
+      }];
+      show(value || "Numbers and symbols", [
+        add("@gmail.com"), add("@"), add("."), add("_"), add("-"),
+        digits("0 – 4", "01234"), digits("5 – 9", "56789"),
+        ["⬅ Letters", () => address(value)],
+      ], "four");
+    }
+
+    function useAddress(value) {
+      toEmail = value;
+      const book = EyeTalkStore.getSetting("email-book", {});
+
+      book[toName] = value;
+      EyeTalkStore.setSetting("email-book", book);
+      chooseHow();
+    }
+
+    // ---------- 4. AI or own words ----------
+    function chooseHow() {
+      show("How do you want to write it?", [
+        ["✨ Write it for me", aiDraft],
+        ["⌨️ Write it myself", () => writeOwn(false)],
+        ["⬅ People", people],
+      ]);
+    }
+
+    // Reads the AI's JSON answer, even if it added extra formatting
+    function parseDraft(result) {
+
+      if (!result.ok || !result.text) return null;
+      try {
+        const text = result.text.replace(/```json|```/g, "");
+        const data = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+        return data.subject && data.body ? { subject: String(data.subject), body: String(data.body) } : null;
+      } catch (e) {
+        return null;
       }
+    }
 
-      h2 {
-        text-align: center;
-        font-size: 32px;
-        margin-bottom: 16px;
-      }
+    async function aiDraft() {
+      own = false;
+      show("Writing with AI...", []);
+      const profile = EyeTalkStore.getProfile() || {};
+      const sender = profile.name
+        ? "The sender is " + profile.name + (profile.occupation ? ", who works as " + profile.occupation : "") + ". "
 
-      .grid {
-        grid-template-columns: repeat(3, 1fr);
-        grid-auto-rows: minmax(110px, 1fr);
-        gap: 16px;
-      }
+        : "";
+      const prompt = sender + "Write a clear, polite, ready-to-send email to " + toName +
+        " about: " + topic + ". Use 3 to 5 short sentences. Start with 'Dear " + toName + ",' and end with a sign-off" +
+        (profile.name ? " using the name " + profile.name : "") +
+        ". Do not invent facts, dates or numbers. Return only JSON like {\"subject\":\"...\",\"body\":\"...\"}";
+      const result = await askAI(prompt, {
+        system: "You write emails for a patient who communicates with their eyes. Never give medical advice.",
+      });
 
-      .tile {
-        font-size: 32px;
-      }
-
-      #body {
-        white-space: pre-wrap;
-        font: inherit;
-        font-size: 24px;
-        background: var(--tile);
-
-        border-radius: 16px;
-        padding: 16px;
-        margin-bottom: 16px;
-        max-height: 40vh;
-        overflow: auto;
-      }
-    </style>
-  </head>
-  <body>
-    <main class="screen">
-      <h1>Email</h1>
-
-      <div id="step-topic">
-        <h2>What is the email about?</h2>
-
-        <div class="grid">
-          <button class="tile selectable" onclick="pickTopic('leave')">
-            Leave
-          </button>
-
-          <button class="tile selectable" onclick="pickTopic('meeting')">
-            Meeting
-          </button>
-
-          <button class="tile selectable" onclick="pickTopic('thanks')">
-            Thanks
-          </button>
-
-          <button class="tile selectable" onclick="pickTopic('report')">
-            Report
-          </button>
-
-          <button class="tile selectable" onclick="pickTopic('reschedule')">
-            Reschedule
-          </button>
-        </div>
-      </div>
-
-      <div id="step-to" style="display: none">
-        <h2>Who is it for?</h2>
-
-        <div class="grid">
-          <button
-            class="tile selectable"
-            onclick="pickTo('Manager', 'manager@example.com')"
-          >
-            Manager
-          </button>
-
-          <button
-            class="tile selectable"
-            onclick="pickTo('Team', 'team@example.com')"
-          >
-            Team
-          </button>
-
-          <button
-            class="tile selectable"
-            onclick="pickTo('Family', 'family@example.com')"
-          >
-            Family
-          </button>
-        </div>
-      </div>
-
-      <div id="step-draft" style="display: none">
-        <h2 id="subject"></h2>
-
-        <pre id="body"></pre>
-
-        <div class="grid" id="draft-buttons">
-          <button class="tile selectable" onclick="sendEmail()">Send</button>
-
-          <button class="tile selectable" onclick="openGmail()">
-            Open in Gmail
-          </button>
-
-          <button class="tile selectable" onclick="restart()">
-            Start again
-          </button>
-        </div>
-      </div>
-    </main>
-
-    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-
-    <script src="../js/store.js"></script>
-
-    <script src="../js/ai.js"></script>
-
-    <script>
-      let topic = "",
-        toName = "",
-        toEmail = "",
-        draft = null;
-
-      // EmailJS codes (safe to keep in code)
-
-      const EMAILJS_SERVICE = "service_ocji4ce";
-
-      const EMAILJS_TEMPLATE = "template_jxhcodh";
-
-      emailjs.init({ publicKey: "UAFfve9EoShPHGc7C" });
-
-      function show(id) {
-        ["step-topic", "step-to", "step-draft"].forEach(
-          (s) =>
-            (document.getElementById(s).style.display =
-              s === id ? "block" : "none"),
-        );
-      }
-
-      function pickTopic(t) {
-        topic = t;
-
-        show("step-to");
-      }
-
-      async function pickTo(name, email) {
-        toName = name;
-
-        toEmail = email;
-
-        show("step-draft");
-
-        document.getElementById("draft-buttons").style.display = "none";
-
-        document.getElementById("subject").textContent = "Writing...";
-
-        document.getElementById("body").textContent = "";
-
+      draft = parseDraft(result);
+      let message = "";
+      if (!draft) {
+        // AI is not available (for example on Live Server): use the basic draft
         draft = await draftEmail(topic, toName);
+        if (!draft.body.replace(/Dear [^,]*,|Regards|\s/g, "")) {
+          draft.body = "Dear " + toName + ",\n\nI am writing to you about " + topic + ".\n\nRegards";
 
-        document.getElementById("subject").textContent = draft.subject;
-
-        document.getElementById("body").textContent = draft.body;
-
-        document.getElementById("draft-buttons").style.display = "grid";
-      }
-
-      function openGmail() {
-        const url =
-          "https://mail.google.com/mail/?view=cm&fs=1" +
-          "&to=" +
-          encodeURIComponent(toEmail) +
-          "&su=" +
-          encodeURIComponent(draft.subject) +
-          "&body=" +
-          encodeURIComponent(draft.body);
-
-        const tab = window.open(url, "_blank");
-
-        if (!tab) {
-          document.getElementById("subject").textContent =
-            "Gmail was blocked: allow pop-ups";
         }
+        message = "AI is unavailable, so this is a basic draft";
       }
+      showDraft(message);
+    }
 
-      async function sendEmail() {
-        const subjectEl = document.getElementById("subject");
+    function writeOwn(keep) {
+      own = true;
+      typeText("Write your message", "email-body", (text) => {
+        if (!text) return chooseHow();
+        ownText = text;
+        buildOwn();
+        showDraft();
+      }, keep);
+    }
 
-        document.getElementById("draft-buttons").style.display = "none";
 
-        subjectEl.textContent = "Sending...";
+    function buildOwn() {
+      const profile = EyeTalkStore.getProfile();
+      draft = {
+        subject: capital(topic),
+        body: "Dear " + toName + ",\n\n" + ownText + "\n\nRegards" +
+          (profile && profile.name ? ",\n" + profile.name : ""),
+      };
+    }
 
-        try {
-          await emailjs.send(EMAILJS_SERVICE, EMAILJS_TEMPLATE, {
-            to_email: toEmail,
+    // Typed words go before the sign-off of an AI draft
+    function addWords() {
+      typeText("Add your own words", "email-extra", (text) => {
+        if (text) {
+          const i = draft.body.lastIndexOf("\n\n");
+          draft.body = i > 0
+            ? draft.body.slice(0, i) + "\n\n" + text + draft.body.slice(i)
 
-            subject: draft.subject,
-
-            message: draft.body,
-          });
-
-          subjectEl.textContent = "Email sent to " + toName + "!";
-
-          if (window.EyeTalkStore) {
-            EyeTalkStore.addEvent({
-              type: "work",
-              text: "Email sent to " + toName + ": " + draft.subject,
-              urgent: false,
-            });
-          }
-
-          setTimeout(restart, 3000); // back to start after 3 seconds
-        } catch (err) {
-          console.warn("EmailJS failed:", err);
-
-          subjectEl.textContent = "Could not send. Try Open in Gmail.";
-
-          document.getElementById("draft-buttons").style.display = "grid";
+            : draft.body + "\n\n" + text;
         }
+        showDraft();
+      });
+    }
+
+    async function improve() {
+      show("Improving with AI...", []);
+      const result = await askAI(
+        "Fix the spelling and grammar of this email message and make it polite and clear. " +
+        "Keep my meaning and do not add facts. Return only the message text.\n\n" + ownText,
+        { system: "You help a patient who communicates with their eyes. Never give medical advice." });
+      let message = "AI is unavailable right now";
+      if (result.ok && result.text) {
+        ownText = result.text.trim();
+        EyeTalkStore.setSetting("email-body", ownText);
+
+        buildOwn();
+        message = "Improved with AI";
+      }
+      showDraft(message);
+    }
+
+    // ---------- 5. check, then send ----------
+    function showDraft(message) {
+      const items = [["📤 Send", confirmSend], ["📧 Open in Gmail", openGmail]];
+      if (own) {
+        items.push(["✏️ Keep writing", () => writeOwn(true)]);
+        items.push(["✨ Improve with AI", improve]);
+      } else {
+        items.push(["✏️ Add my own words", addWords]);
+        items.push(["🔄 Write again", aiDraft]);
       }
 
-      function restart() {
-        show("step-topic");
+      items.push(["Start again", topics]);
+      show(draft.subject + " → " + toEmail, items);
+      bodyBox.textContent = draft.body;
+      bodyBox.hidden = false;
+      if (message) {
+        note.textContent = message;
+        note.hidden = false;
       }
-    </script>
-  </body>
+    }
+
+    function confirmSend() {
+      show("Send this email to " + toName + "?", [
+        ["✅ Yes, send", sendEmail],
+        ["❌ No, go back", () => showDraft()],
+      ]);
+    }
+
+
+    async function sendEmail() {
+      show("Sending...", []);
+      try {
+        if (!window.emailjs) throw new Error("EmailJS not loaded (no internet?)");
+        await emailjs.send(EMAILJS_SERVICE, EMAILJS_TEMPLATE, {
+          to_email: toEmail,
+          subject: draft.subject,
+          message: draft.body,
+        });
+        show("Email sent to " + toName + "!", []);
+        EyeTalkStore.addEvent({ type: "work", text: "Email sent to " + toName + ": " + draft.subject, urgent: false });
+        setTimeout(topics, 3000);
+      } catch (err) {
+        console.warn("EmailJS failed:", err);
+        showDraft("Could not send. Try Open in Gmail.");
+
+      }
+    }
+
+    function openGmail() {
+      const url = "https://mail.google.com/mail/?view=cm&fs=1" +
+        "&to=" + encodeURIComponent(toEmail) +
+        "&su=" + encodeURIComponent(draft.subject) +
+        "&body=" + encodeURIComponent(draft.body);
+      if (!window.open(url, "_blank")) {
+        note.textContent = "Gmail was blocked: allow pop-ups";
+        note.hidden = false;
+      }
+    }
+
+    topics();
+  </script>
+
+</body>
 </html>

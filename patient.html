@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- OWNER: Sanvith | Patient SHELL: camera, scanning, top bar, emergency overlay, iframe for screens -->
+    <!-- OWNER: Sanvith | Patient SHELL: camera, arrows, top bar, emergency overlay, iframe for screens -->
     <title>EyeTalk - Patient</title>
 
     <!-- Basic layout so the shell works on its own. Amogha's CSS files load AFTER this
@@ -76,6 +76,9 @@
         background: #d00000;
         color: #fff;
         min-width: 220px;
+        transition:
+          transform 0.12s,
+          box-shadow 0.12s;
       }
       #dwellFill {
         position: absolute;
@@ -84,6 +87,17 @@
         height: 8px;
         width: 0;
         background: #ffc800;
+      }
+
+      /* ARROW MODE: looking UP lights the EMERGENCY button (a blink then fires it). */
+      #btnEmergency.gaze-up {
+        outline: 8px solid var(--focus, #ffc800);
+        outline-offset: 2px;
+        box-shadow: 0 0 24px 6px var(--focus, #ffc800);
+        transform: scale(1.06);
+      }
+      #btnEmergency.fired {
+        transform: scale(0.95);
       }
 
       #closureBar {
@@ -96,10 +110,75 @@
         background: #d00000;
       }
 
-      #screen {
+      /* STAGE: [left arrow] [screen] [right arrow] */
+      #stage {
         flex: 1;
-        width: 100%;
+        display: flex;
+        min-height: 0;
+      }
+      #screen {
+        flex: 1 1 0;
+        width: auto;
+        min-width: 0;
         border: 0;
+      }
+
+      /* The arrow columns exist only in arrow mode (camera on, or press G). */
+      .arrowCol {
+        display: none;
+        flex: none;
+        width: 120px;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        padding-top: 14vh;
+        background: #060c24;
+        cursor: pointer;
+        user-select: none;
+      }
+      #arrowLeft {
+        border-right: 2px solid var(--edge, #3a4a8a);
+      }
+      #arrowRight {
+        border-left: 2px solid var(--edge, #3a4a8a);
+      }
+      body.arrow-mode .arrowCol {
+        display: flex;
+      }
+      .arrowCol svg {
+        width: 96px;
+        height: 80px;
+        transition:
+          transform 0.12s,
+          filter 0.12s;
+      }
+      .arrowCol polygon {
+        fill: #fff;
+        stroke: #000;
+        stroke-width: 5;
+        stroke-linejoin: round;
+      }
+      .arrowCol.lit polygon {
+        fill: var(--focus, #ffc800);
+      }
+      .arrowCol.lit svg {
+        transform: scale(1.25);
+        filter: drop-shadow(0 0 14px var(--focus, #ffc800));
+      }
+      .arrowCol.fired svg {
+        transform: scale(0.9);
+      }
+      .arrowLabel {
+        margin-top: 12px;
+        font: bold 15px Arial, sans-serif;
+        letter-spacing: 1px;
+        color: #fff;
+        opacity: 0.85;
+      }
+
+      /* Keep eyes.js's small camera panel out of the right arrow's way. */
+      div[style*="position: fixed"][style*="z-index: 900"] {
+        right: 140px !important;
       }
 
       #startOverlay,
@@ -124,7 +203,7 @@
       }
       #startOverlay p {
         font-size: 26px;
-        max-width: 800px;
+        max-width: 900px;
         margin: 6px 0;
       }
       #btnStart {
@@ -179,7 +258,8 @@
   </head>
 
   <body>
-    <!-- TOP BAR: the Back and Emergency buttons are "shell-selectable" so the scanner reaches them (always last). -->
+    <!-- TOP BAR: the Back and Emergency buttons are "shell-selectable".
+         Back is the last stop in the cycle. In arrow mode Emergency is reached by looking UP. -->
     <div id="topbar">
       <button id="btnBack" class="shell-selectable" disabled>Back</button>
       <div id="patientName">Patient</div>
@@ -195,23 +275,50 @@
     <!-- Fills up while the eyes (or the Space key) are held closed. -->
     <div id="closureBar"><div id="closureFill"></div></div>
 
-    <!-- Every patient screen opens inside this frame. -->
-    <iframe id="screen" title="EyeTalk screen"></iframe>
+    <!-- STAGE: the arrows sit in side columns so they never cover a tile. -->
+    <div id="stage">
+      <div
+        id="arrowLeft"
+        class="arrowCol"
+        aria-hidden="true"
+        title="Look here and blink: previous option"
+      >
+        <svg viewBox="-4 -4 108 88" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="0,40 40,0 40,22 100,22 100,58 40,58 40,80" />
+        </svg>
+        <div class="arrowLabel">PREVIOUS</div>
+      </div>
+
+      <!-- Every patient screen opens inside this frame. -->
+      <iframe id="screen" title="EyeTalk screen"></iframe>
+
+      <div
+        id="arrowRight"
+        class="arrowCol"
+        aria-hidden="true"
+        title="Look here and blink: next option"
+      >
+        <svg viewBox="-4 -4 108 88" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="100,40 60,0 60,22 0,22 0,58 60,58 60,80" />
+        </svg>
+        <div class="arrowLabel">NEXT</div>
+      </div>
+    </div>
 
     <!-- START SCREEN: Chrome only allows speech and the camera after a real click or key press. -->
     <div id="startOverlay">
       <h1>EyeTalk</h1>
       <p>
-        Close your eyes for about half a second to a second (or tap the Space
-        key) to choose the highlighted button.
+        Look at the arrow on the left or right and blink to move between the
+        options. Look at the middle and blink to choose.
       </p>
       <p>
-        Close your eyes for 3 seconds (or hold Space for 3 seconds) for an
-        emergency.
+        Look up and blink for an emergency. Or close your eyes for 3 seconds.
       </p>
       <button id="btnStart">START</button>
       <p style="font-size: 18px; opacity: 0.8">
-        Use Google Chrome. Click Allow when it asks for the camera.
+        Use Google Chrome. Click Allow when it asks for the camera. Without a
+        camera: Space = blink, press G for arrow mode, then use the arrow keys.
       </p>
     </div>
 
@@ -314,6 +421,81 @@
         window.addEventListener("eyetalk:closure", function (e) {
           var percent = Math.min(100, (e.detail.ms / 3000) * 100);
           document.getElementById("closureFill").style.width = percent + "%";
+        });
+
+        // ---- ARROWS: light up where the eyes are looking ------------------------
+        // eyes.js sends "eyetalk:gaze" {zone: left | right | up | centre} whenever the
+        // steady gaze zone changes. nav.js handles what a blink means in each zone.
+        var arrowLeft = document.getElementById("arrowLeft");
+        var arrowRight = document.getElementById("arrowRight");
+        var btnEmergency = document.getElementById("btnEmergency");
+        var currentZone = "centre";
+        var lastManual = null;
+
+        function isArrowMode() {
+          return !!(window.EyeTalkNav && EyeTalkNav.isManual());
+        }
+
+        // Light the arrow (or the Emergency button) for the current zone.
+        function showZone(zone) {
+          currentZone = zone || "centre";
+          var armed = isArrowMode();
+          arrowLeft.classList.toggle("lit", armed && currentZone === "left");
+          arrowRight.classList.toggle("lit", armed && currentZone === "right");
+          btnEmergency.classList.toggle("gaze-up", armed && currentZone === "up");
+        }
+
+        window.addEventListener("eyetalk:gaze", function (e) {
+          showZone(e.detail && e.detail.zone);
+        });
+
+        // A short "pressed" flash when a blink happens in the left / right / up zone.
+        window.addEventListener("eyetalk:select", function (e) {
+          if (!isArrowMode()) return;
+          var zone = e.detail && e.detail.zone;
+          var el =
+            zone === "left"
+              ? arrowLeft
+              : zone === "right"
+                ? arrowRight
+                : zone === "up"
+                  ? btnEmergency
+                  : null;
+          if (!el) return;
+          el.classList.remove("fired");
+          void el.offsetWidth; // restart the animation
+          el.classList.add("fired");
+          setTimeout(function () {
+            el.classList.remove("fired");
+          }, 350);
+        });
+
+        // Show the arrow columns only while arrow mode is on (camera works, or the G key).
+        function syncArrowMode() {
+          var manual = isArrowMode();
+          if (manual === lastManual) return;
+          lastManual = manual;
+          document.body.classList.toggle("arrow-mode", manual);
+          showZone(currentZone);
+        }
+        setInterval(syncArrowMode, 200);
+        syncArrowMode();
+
+        // Clicking an arrow with the mouse does the same as looking at it and blinking.
+        // Useful for testing without a camera (press G first).
+        function pressArrow(zone) {
+          if (!isArrowMode()) return;
+          window.dispatchEvent(
+            new CustomEvent("eyetalk:select", {
+              detail: { zone: zone, source: "mouse" },
+            }),
+          );
+        }
+        arrowLeft.addEventListener("click", function () {
+          pressArrow("left");
+        });
+        arrowRight.addEventListener("click", function () {
+          pressArrow("right");
         });
 
         // ---- emergency system --------------------------------------------------

@@ -15,6 +15,8 @@
     .grid .tile { font-size: 32px; }
     .wide { grid-column: 1 / -1; }
 
+    #keys { grid-template-columns: repeat(4, 1fr); }
+    .tile small { font-size: 22px; color: var(--focus); }
     #confirm h2 { margin-bottom: 16px; }
     #confirm .grid { min-height: 220px; }
   </style>
@@ -28,10 +30,13 @@
 
     <div id="answers" class="grid" hidden></div>
 
+    <h2 id="typing" hidden></h2>
+
+    <div id="keys" class="grid" hidden></div>
+
     <div id="confirm" hidden>
       <h2>Say this: "<span id="chosen"></span>"?</h2>
       <div class="grid">
-
         <button class="tile selectable" onclick="confirmSay(true)">✅ Yes, say it</button>
         <button class="tile selectable" onclick="confirmSay(false)">❌ No, go back</button>
       </div>
@@ -40,23 +45,27 @@
 
   <script src="../js/store.js"></script>
   <script src="../js/speech.js"></script>
+  <script src="../js/keyboard.js"></script>
   <script src="../js/ai.js"></script>
   <script>
+
     const $ = (id) => document.getElementById(id);
     let currentQuestion = "", chosenText = "";
 
     // Show only one part of the screen at a time
     function view(name) {
       $("listen").hidden = name !== "idle";
-
       $("answers").hidden = name !== "answers";
       $("confirm").hidden = name !== "confirm";
+      $("typing").hidden = name !== "type";
+      $("keys").hidden = name !== "type";
     }
 
     function listen() {
       const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!Speech) {
         $("question").textContent = "No microphone support here. Use Chrome.";
+
         return;
       }
       const rec = new Speech();
@@ -66,7 +75,6 @@
       $("question").textContent = "Listening...";
       view("idle");
 
-
       rec.onresult = (event) => {
         heard = true;
         ask(event.results[0][0].transcript);
@@ -74,6 +82,7 @@
       rec.onerror = () => {
         heard = true;
         $("question").textContent = "Didn't catch that. Tap Listen again.";
+
       };
       rec.onend = () => {
         if (!heard) $("question").textContent = "Didn't hear anything. Tap Listen again.";
@@ -82,15 +91,17 @@
     }
 
     async function ask(q) {
-
       currentQuestion = q;
       $("question").textContent = "Nurse asked: " + q;
       const box = $("answers");
       box.innerHTML = "Thinking...";
       view("answers");
 
-      const options = (await getAnswerOptions(q)).slice(0, 4);
-      if (options.length < 4) options.push("Something else");   // always 4 answers
+      // 3 suggested answers, then the patient's own custom answer
+      const options = (await getAnswerOptions(q))
+
+        .filter((text) => text !== "Something else")
+        .slice(0, 3);
 
       box.innerHTML = "";
       options.forEach((text) => {
@@ -99,14 +110,34 @@
         btn.textContent = text;
         btn.onclick = () => choose(text);
         box.appendChild(btn);
-
       });
+
+      const custom = document.createElement("button");
+      custom.className = "tile selectable";
+      custom.textContent = "⌨️ Custom answer";
+      custom.onclick = customAnswer;
+
+      box.appendChild(custom);
 
       const again = document.createElement("button");
       again.className = "tile selectable wide";
       again.textContent = "🎤 Ask again";
       again.onclick = listen;
       box.appendChild(again);
+    }
+
+    // The patient types their own answer with the keyboard
+    function customAnswer() {
+      view("type");
+      EyeTalkStore.setSetting("talk-answer", "");
+      EyeKeyboard.open({
+        title: $("typing"),
+        grid: $("keys"),
+
+        key: "talk-answer",
+        heading: "Type your answer, then Done",
+        onDone: (text) => (text ? choose(text) : view("answers")),
+      });
     }
 
     // Confirm before speaking. The AI never decides for the patient.
@@ -116,10 +147,10 @@
       view("confirm");
     }
 
-
     function confirmSay(yes) {
       if (!yes) return view("answers");
       say(chosenText);
+
       EyeTalkStore.addEvent({ type: "talk", text: chosenText, urgent: false,
         extra: { question: currentQuestion } });
       $("question").textContent = 'Said: "' + chosenText + '"';
