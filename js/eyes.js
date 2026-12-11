@@ -1,16 +1,25 @@
-// OWNER: Sanvith | Webcam + MediaPipe blink detection
-// OWNER: Sanvith | EyeTalkEyes: webcam + MediaPipe Face Landmarker -> blink and eye-closure events
+// OWNER: Sanvith | EyeTalkEyes: webcam + MediaPipe Face Landmarker -> blink events + gaze ZONE
 // ---------------------------------------------------------------------------
 // WHAT IT DOES
-//   Opens the webcam, runs MediaPipe Face Landmarker (blendshapes: eyeBlinkLeft/Right,
-//   each 0 = open ... 1 = closed) and turns eye closures into the SAME window events
-//   that the Space key fires in nav.js:
-//     closed 0.4 - 1.5 s, then reopened  -> "eyetalk:select"      (deliberate blink)
-//     closed under 0.4 s                 -> ignored               (natural blink)
-//     closed 1.5 - 3 s                   -> ignored               (unclear)
-//     closed 3 s or more                 -> "eyetalk:emergency"   (fires immediately)
+//   Opens the webcam, runs MediaPipe Face Landmarker and turns the eyes into window events.
+//
+//   BLINKS (unchanged; the SAME events the Space key fires in nav.js)
+//     closed 0.4 - 1.5 s, then reopened  -> "eyetalk:select" {zone}   (deliberate blink)
+//     closed under 0.4 s                 -> ignored                    (natural blink)
+//     closed 1.5 - 3 s                   -> ignored                    (unclear)
+//     closed 3 s or more                 -> "eyetalk:emergency"        (fires immediately)
 //     while closed over 0.8 s            -> "eyetalk:closure" {ms, state:"closing"}
 //     when the eyes reopen               -> "eyetalk:closure" {ms:0, state:"open"}
+//
+//   GAZE ZONE (new). Only three directions: left, right, up. Down is NOT used.
+//     "eyetalk:gaze" {zone}  fires whenever the steady zone changes:
+//        "left" | "right" | "centre" | "up"
+//     A zone only changes after the gaze has been HELD (left/right 250 ms, up 500 ms,
+//     back to centre 150 ms), so a quick glance does nothing.
+//     While the eyelids are closing or closed the zone is FROZEN (eyes roll upward
+//     during a blink), so a blink while looking at the right arrow still counts as "right".
+//     Every "eyetalk:select" from the camera carries the zone it happened in.
+//
 //   All numbers are STARTING VALUES that must be tuned on real faces (calibrate!).
 //
 // FILES IT LOADS (offline copies first, internet copies as a backup)
@@ -18,10 +27,12 @@
 //
 // PUBLIC FUNCTIONS (global object: EyeTalkEyes)
 //   start()            -> Promise {ok, reason, message}. Call from a click (START button).
-//   stop()             -> turn the camera off (keyboard mode continues to work)
-//   calibrate()        -> Promise {ok, ...}. About 10 seconds. Sets per-person thresholds.
+//                         When the camera works it switches nav.js to arrow mode.
+//   stop()             -> turn the camera off (nav.js goes back to automatic scanning)
+//   calibrate()        -> Promise {ok, ...}. About 25 seconds. Blink + left + right + up.
 //   isRunning()
-//   getState()         -> {running, faceSeen, left, right, score, closed, closedMs, thresholds}
+//   getState()         -> {running, faceSeen, left, right, score, closed, closedMs, zone, thresholds}
+//   getZone()          -> "left" | "right" | "centre" | "up"
 //   setTimings({blinkMinMs, blinkMaxMs})
 //   showPanel(true/false)   the small camera panel (press D to toggle as well)
 // ---------------------------------------------------------------------------
@@ -38,8 +49,10 @@
   var EMERGENCY_MS = 3000; // closed this long = emergency
   var LOOK_RIGHT_TH = 0.22; // (right - left) at or above this = looking right
   var LOOK_LEFT_TH = -0.18; // at or below this = looking left
-  var LOOK_CENTRE_TH = 0.12; // must come back inside this before the next glance
-  var LOOK_HOLD_MS = 400;
+  var ZONE_HOLD_MS = 250; // left / right must be held this long before the arrow lights
+  var ZONE_UP_HOLD_MS = 500; // looking up (emergency target) needs a longer, deliberate hold
+  var ZONE_CENTRE_HOLD_MS = 150; // coming back to the centre
+  var ZONE_LEAVE = 0.6; // once in a zone, stay there until the look weakens below this (x threshold)
   var CLOSURE_EVENT_FROM_MS = 800; // start sending progress events after this
   var FACE_LOST_MS = 300; // ignore face-detection drops shorter than this
   var MIN_FRAME_MS = 30; // at most about 30 detections per second
@@ -127,7 +140,7 @@
       th.openTh = cal.openTh;
     }
     var savedLook = store.getSetting("eyeLookCal", null);
-    if (savedLook) lookCal = savedLook;
+    if (savedLook) lookCal = Object.assign({ h: 0, v: 0, left: null, right: null, up: null }, savedLook);
     th.blinkMinMs = store.getSetting("blinkMinMs", DEFAULT_BLINK_MIN_MS);
     th.blinkMaxMs = store.getSetting("blinkMaxMs", DEFAULT_BLINK_MAX_MS);
   }
@@ -237,6 +250,7 @@
       if (faceSeen && now - lastFaceAt > FACE_LOST_MS) {
         faceSeen = false;
         resetClosure();
+        setZone("centre");
       }
       return;
     }
@@ -275,7 +289,7 @@
         lastNote = "emergency closure ended";
       } else if (ms >= th.blinkMinMs && ms <= th.blinkMaxMs) {
         lastNote = "SELECT (" + Math.round(ms) + " ms)";
-        fire("eyetalk:select", { source: "camera", ms: Math.round(ms) });
+        fire("eyetalk:select", { source: "camera", ms: Math.round(ms), zone: zone });
       } else if (ms < th.blinkMinMs) {
         lastNote = "ignored: natural blink (" + Math.round(ms) + " ms)";
       } else {
@@ -296,19 +310,30 @@
     }
   }
 
-  // ---- look left / right / up / down ------------------------------------------
-  var DIRS = ["left", "right", "up", "down"];
-  var lookDir = null;
-  var lookSince = 0;
-  var lookLocked = false; // true until the eyes come back to the centre
+  // ---- gaze zone: left / centre / right / up ------------------------------------
+  // The zone is a STEADY state (not a one-shot event). nav.js lights the arrows from
+  // "eyetalk:gaze", and a blink carries the zone it happened in.
+  var DIRS = ["left", "right", "up"];
+  var zone = "centre";
+  var pendingZone = null; // a zone we are considering, waiting for the hold time
+  var pendingSince = 0;
   var lookH = 0; // + right, - left
   var lookV = 0; // + up, - down
   var lookStage = null; // used by calibration
   var lookSamples = {};
 
-  // h, v = this person's resting values. The rest = how far from rest counts as a
-  // look. null = direction switched off. Calibration replaces these defaults.
-  var lookCal = { h: 0, v: 0, left: -LOOK_LEFT_TH, right: LOOK_RIGHT_TH, up: null, down: null };
+  // h, v = this person's resting values. left / right / up = how far from rest counts as
+  // a look. null = that direction is switched off. Calibration replaces these defaults.
+  // "up" starts OFF until it has been calibrated, so nobody gets a surprise emergency target.
+  var lookCal = { h: 0, v: 0, left: -LOOK_LEFT_TH, right: LOOK_RIGHT_TH, up: null };
+
+  function setZone(z) {
+    pendingZone = null;
+    if (z === zone) return;
+    zone = z;
+    lastNote = "GAZE " + z;
+    fire("eyetalk:gaze", { zone: z });
+  }
 
   function processLook(categories, now) {
     var s = {};
@@ -323,34 +348,50 @@
       return;
     }
 
+    // While the eyelids are closing or closed the gaze reading is unreliable (the eyes
+    // roll upward). Keep the last zone, so a blink keeps the zone it started in.
+    if (closedSince || score >= th.openTh) {
+      pendingZone = null;
+      return;
+    }
+
     var dx = lookH - lookCal.h;
     var dy = lookV - lookCal.v;
-    var moved = { left: -dx, right: dx, up: dy, down: -dy };
-    var best = null;
-    var bestStrength = 0; // 1.0 means "exactly at the threshold"
+    var moved = { left: -dx, right: dx, up: dy };
+    var strength = {}; // 1.0 means "exactly at the threshold"
+    var best = "centre";
+    var bestStrength = 0;
     DIRS.forEach(function (k) {
-      var strength = lookCal[k] ? moved[k] / lookCal[k] : 0;
-      if (strength > bestStrength) {
+      strength[k] = lookCal[k] ? moved[k] / lookCal[k] : 0;
+      if (strength[k] > bestStrength) {
         best = k;
-        bestStrength = strength;
+        bestStrength = strength[k];
       }
     });
 
-    if (lookLocked) {
-      if (bestStrength < 0.55) lookLocked = false;
+    // Which zone does this frame vote for?
+    var candidate;
+    if (zone !== "centre" && strength[zone] >= ZONE_LEAVE && !(best !== zone && bestStrength >= 1)) {
+      candidate = zone; // still holding the current look
+    } else if (bestStrength >= 1) {
+      candidate = best;
+    } else {
+      candidate = "centre";
+    }
+    // "Up" must be a clean up, not a diagonal glance (it leads to the emergency button).
+    if (candidate === "up" && Math.max(strength.left, strength.right) >= 0.7) candidate = "centre";
+
+    if (candidate === zone) {
+      pendingZone = null;
       return;
     }
-    // closeTh (not openTh) because looking down lowers the eyelids a little
-    var dir = !closedSince && score < th.closeTh && bestStrength >= 1 ? best : null;
-    if (dir !== lookDir) {
-      lookDir = dir;
-      lookSince = now;
-    } else if (dir && now - lookSince >= LOOK_HOLD_MS) {
-      lookLocked = true;
-      lookDir = null;
-      lastNote = "LOOK " + dir;
-      fire("eyetalk:look", { dir: dir });
+    if (candidate !== pendingZone) {
+      pendingZone = candidate;
+      pendingSince = now;
+      return;
     }
+    var need = candidate === "up" ? ZONE_UP_HOLD_MS : candidate === "centre" ? ZONE_CENTRE_HOLD_MS : ZONE_HOLD_MS;
+    if (now - pendingSince >= need) setZone(candidate);
   }
 
   // Record one calibration pose.
@@ -365,14 +406,22 @@
     var rest = lookSamples.centre || [];
     if (rest.length < 10) return "none";
     function mid(list, key) {
-      return median(list.map(function (x) { return x[key]; }));
+      return median(
+        list.map(function (x) {
+          return x[key];
+        })
+      );
     }
-    var cal = { h: mid(rest, "h"), v: mid(rest, "v") };
-    var downBlink = 0;
+    var cal = { h: mid(rest, "h"), v: mid(rest, "v"), left: null, right: null, up: null };
 
     for (var i = 0; i < DIRS.length; i++) {
       var k = DIRS[i];
-      ui.set("Look " + k.toUpperCase(), "Move only your eyes. Hold until the beep.");
+      ui.set(
+        "Look " + k.toUpperCase(),
+        k === "up"
+          ? "Look UP at the top of the screen. Move only your eyes. Hold until the beep."
+          : "Look at the " + k + " arrow. Move only your eyes. Hold until the beep."
+      );
       say("Look " + k + " and hold.");
       await sleep(2000);
       await sampleLook(k, 2000);
@@ -382,25 +431,22 @@
       var sideways = k === "left" || k === "right";
       var sign = k === "right" || k === "up" ? 1 : -1;
       var moved = list.length < 10 ? 0 : sign * (mid(list, sideways ? "h" : "v") - cal[sideways ? "h" : "v"]);
-      var needed = sideways ? 0.12 : 0.08; // smaller movements are too noisy
+      var needed = sideways ? 0.12 : 0.1; // smaller movements are too noisy (up is stricter: it triggers emergency)
       cal[k] = moved >= needed ? moved * 0.6 : null;
-      if (k === "down" && list.length) downBlink = mid(list, "blink");
 
       ui.set("Now look at the CENTRE", "");
       say("Centre.");
       await sleep(1500);
     }
 
-    // Looking down must never count as closing the eyes.
-    if (cal.down && downBlink + 0.1 > th.closeTh) {
-      if (downBlink + 0.1 <= closedMed - 0.1) th.closeTh = downBlink + 0.1;
-      else cal.down = null;
-    }
-
     lookCal = cal;
-    lookLocked = true;
+    setZone("centre");
     if (window.EyeTalkStore) window.EyeTalkStore.setSetting("eyeLookCal", cal);
-    return DIRS.filter(function (k) { return cal[k]; }).join(", ") || "none";
+    return (
+      DIRS.filter(function (k) {
+        return cal[k];
+      }).join(", ") || "none"
+    );
   }
 
   // ---- the camera loop ---------------------------------------------------------
@@ -485,6 +531,9 @@
         errorCount = 0;
         lastVideoTime = -1;
         setStatus("on");
+        // Camera works -> arrow mode (look at an arrow + blink). If the camera fails,
+        // this line is never reached and nav.js keeps its automatic scanning.
+        if (window.EyeTalkNav && window.EyeTalkNav.setManual) window.EyeTalkNav.setManual(true);
         loop();
         return { ok: true };
       } catch (err) {
@@ -502,6 +551,7 @@
 
   function teardown() {
     running = false;
+    setZone("centre");
     if (window.EyeTalkNav && window.EyeTalkNav.setManual) window.EyeTalkNav.setManual(false);
     cancelAnimationFrame(rafId);
     if (stream) {
@@ -576,6 +626,7 @@
     if (calibrating) return Promise.resolve({ ok: false, reason: "already-calibrating" });
 
     calibrating = true;
+    setZone("centre");
     if (window.EyeTalkNav) window.EyeTalkNav.pause();
     resetClosure();
     calSamples = { open: [], closed: [] };
@@ -625,7 +676,6 @@
         say("Open your eyes.");
         await sleep(1500);
         var working = await calibrateLook(ui, openMed, closedMed);
-        closeTh = th.closeTh; // may have been raised for looking down
 
         if (window.EyeTalkStore) {
           window.EyeTalkStore.setSetting("eyeCalibration", {
@@ -636,8 +686,12 @@
             at: new Date().toISOString(),
           });
         }
-        ui.set("Calibration done", "Working directions: " + working);
-        await sleep(3000);
+        var upOk = working.indexOf("up") >= 0;
+        ui.set(
+          "Calibration done",
+          "Working: " + working + (upOk ? "" : ". Look-up emergency is OFF (closing the eyes 3 seconds still works).")
+        );
+        await sleep(upOk ? 3000 : 4500);
         return { ok: true, openMed: openMed, closedMed: closedMed, closeTh: closeTh, openTh: openTh };
       } finally {
         lookStage = null;
@@ -689,7 +743,7 @@
     makeButton("Camera off", function () {
       stop();
     });
-    makeButton("Look mode (G)", function () {
+    makeButton("Arrow mode (G)", function () {
       if (window.EyeTalkNav) window.EyeTalkNav.setManual(!window.EyeTalkNav.isManual());
     });
 
@@ -719,7 +773,7 @@
       "close >= " + th.closeTh.toFixed(2) + "   open < " + th.openTh.toFixed(2) + "\n" +
       "blink " + th.blinkMinMs + "-" + th.blinkMaxMs + " ms   " + (delegateUsed || "?") + "\n" +
       "H " + lookH.toFixed(2) + "  V " + lookV.toFixed(2) + "\n" +
-      "dirs: " + DIRS.filter(function (k) { return lookCal[k]; }).join(" ") + "\n" +
+      "zone: " + zone.toUpperCase() + "   dirs: " + DIRS.filter(function (k) { return lookCal[k]; }).join(" ") + "\n" +
       "mode: " + (window.EyeTalkNav && window.EyeTalkNav.isManual() ? "LOOK" : "auto scan") + "\n" +
       "last: " + (lastNote || "-");
   }
@@ -745,6 +799,7 @@
       score: score,
       closed: !!closedSince,
       closedMs: closedSince ? Math.round(performance.now() - closedSince) : 0,
+      zone: zone,
       thresholds: Object.assign({}, th),
       source: sourceUsed,
       delegate: delegateUsed,
@@ -764,6 +819,9 @@
       return running;
     },
     getState: getState,
+    getZone: function () {
+      return zone;
+    },
     setTimings: setTimings,
     showPanel: showPanel,
   };
