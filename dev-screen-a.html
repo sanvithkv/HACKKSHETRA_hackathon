@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- OWNER: Sanvith | Fake screen A for testing nav.js. Delete before the final demo. -->
+    <title>Screen A</title>
+    <style>
+      body { font-family: Arial, sans-serif; padding: 20px; }
+      button { font-size: 26px; padding: 18px 28px; margin: 14px; }
+      #msg { font-size: 24px; color: #0b3d6b; }
+    </style>
+  </head>
+  <body>
+    <h1>Screen A</h1>
+    <p id="msg">Nothing chosen yet.</p>
+    <button class="selectable" onclick="document.getElementById('msg').textContent='WATER chosen'">Water</button>
+    <button class="selectable" onclick="location.href='dev-screen-b.html'">Go to Screen B</button>
+    <button class="selectable" onclick="var x=document.getElementById('extra'); x.hidden=!x.hidden;">Show / hide extra button</button>
+    <button id="extra" class="selectable" hidden onclick="document.getElementById('msg').textContent='EXTRA chosen'">Extra button</button>
+  </body>
+</html>
