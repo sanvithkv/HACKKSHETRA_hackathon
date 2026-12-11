@@ -25,8 +25,11 @@
         display: none !important;
       }
 
+      /* 3 columns: [Back + name] [EMERGENCY, centred] [camera status].
+         The two outer columns are equal, so EMERGENCY stays exactly in the middle. */
       #topbar {
-        display: flex;
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
         align-items: center;
         gap: 16px;
         padding: 10px 14px;
@@ -50,11 +53,24 @@
         opacity: 0.35;
         cursor: default;
       }
+      .topLeft {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        min-width: 0;
+      }
+      .topRight {
+        display: flex;
+        justify-content: flex-end;
+        min-width: 0;
+      }
       #patientName {
-        flex: 1;
+        min-width: 0;
         font-size: 28px;
         font-weight: bold;
-        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       #camStatus {
         display: flex;
@@ -75,7 +91,7 @@
         overflow: hidden;
         background: #d00000;
         color: #fff;
-        min-width: 220px;
+        min-width: 280px;
         transition:
           transform 0.12s,
           box-shadow 0.12s;
@@ -261,15 +277,20 @@
     <!-- TOP BAR: the Back and Emergency buttons are "shell-selectable".
          Back is the last stop in the cycle. In arrow mode Emergency is reached by looking UP. -->
     <div id="topbar">
-      <button id="btnBack" class="shell-selectable" disabled>Back</button>
-      <div id="patientName">Patient</div>
-      <div id="camStatus">
-        <span id="camDot"></span><span id="camText">Camera off</span>
+      <div class="topLeft">
+        <button id="btnBack" class="shell-selectable" disabled>Back</button>
+        <div id="patientName">Patient</div>
       </div>
+      <!-- EMERGENCY sits in the middle: look UP (top centre of the screen) and blink. -->
       <button id="btnEmergency" class="shell-selectable">
         EMERGENCY
         <span id="dwellFill"></span>
       </button>
+      <div class="topRight">
+        <div id="camStatus">
+          <span id="camDot"></span><span id="camText">Camera off</span>
+        </div>
+      </div>
     </div>
 
     <!-- Fills up while the eyes (or the Space key) are held closed. -->
