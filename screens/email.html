@@ -1,127 +1,94 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- OWNER: Ishani | Email module -->
+  <title>EyeTalk - Email</title>
+  <link rel="stylesheet" href="../css/shared.css" />
+  <style>
+    .screen { padding: 16px; gap: 16px; }
+    h2 { text-align: center; font-size: 32px; margin-bottom: 16px; }
+    .grid { grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(110px, 1fr); gap: 16px; }
+    .tile { font-size: 32px; }
+    #body { white-space: pre-wrap; font: inherit; font-size: 24px; background: var(--tile);
+      border-radius: 16px; padding: 16px; margin-bottom: 16px; max-height: 40vh; overflow: auto; }
+  </style>
 
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-
-    <!-- OWNER: Ishani | Email module -->
-
-    <title>EyeTalk - screens/email.html</title>
-  </head>
-  <body>
+</head>
+<body>
+  <main class="screen">
     <h1>Email</h1>
-
-    <!-- Part 1: pick a topic -->
 
     <div id="step-topic">
       <h2>What is the email about?</h2>
-
-      <button class="selectable" onclick="pickTopic('leave')">Leave</button>
-
-      <button class="selectable" onclick="pickTopic('meeting')">Meeting</button>
-
-      <button class="selectable" onclick="pickTopic('thanks')">Thanks</button>
-
-      <button class="selectable" onclick="pickTopic('report')">Report</button>
-
-      <button class="selectable" onclick="pickTopic('reschedule')">
-        Reschedule
-      </button>
+      <div class="grid">
+        <button class="tile selectable" onclick="pickTopic('leave')">Leave</button>
+        <button class="tile selectable" onclick="pickTopic('meeting')">Meeting</button>
+        <button class="tile selectable" onclick="pickTopic('thanks')">Thanks</button>
+        <button class="tile selectable" onclick="pickTopic('report')">Report</button>
+        <button class="tile selectable" onclick="pickTopic('reschedule')">Reschedule</button>
+      </div>
     </div>
 
-    <!-- Part 2: pick who it goes to -->
 
     <div id="step-to" style="display: none">
       <h2>Who is it for?</h2>
-
-      <button
-        class="selectable"
-        onclick="pickTo('Manager', 'manager@example.com')"
-      >
-        Manager
-      </button>
-
-      <button class="selectable" onclick="pickTo('Team', 'team@example.com')">
-        Team
-      </button>
-
-      <button
-        class="selectable"
-        onclick="pickTo('Family', 'family@example.com')"
-      >
-        Family
-      </button>
+      <div class="grid">
+        <button class="tile selectable" onclick="pickTo('Manager', 'manager@example.com')">Manager</button>
+        <button class="tile selectable" onclick="pickTo('Team', 'team@example.com')">Team</button>
+        <button class="tile selectable" onclick="pickTo('Family', 'family@example.com')">Family</button>
+      </div>
     </div>
-
-    <!-- Part 3: show the draft -->
 
     <div id="step-draft" style="display: none">
       <h2 id="subject"></h2>
+      <pre id="body"></pre>
+      <div class="grid" id="draft-buttons">
+        <button class="tile selectable" onclick="openGmail()">Open in Gmail</button>
+        <button class="tile selectable" onclick="restart()">Start again</button>
+      </div>
 
-      <pre id="body" style="white-space: pre-wrap; font-size: 20px"></pre>
-
-      <button class="selectable" onclick="openGmail()">Open in Gmail</button>
-
-      <button class="selectable" onclick="restart()">Start again</button>
     </div>
+  </main>
 
-    <script src="../js/ai.js"></script>
+  <script src="../js/store.js"></script>
+  <script src="../js/ai.js"></script>
+  <script>
+    let topic = "", toName = "", toEmail = "", draft = null;
 
-    <script>
-      let topic = "",
-        toName = "",
-        toEmail = "",
-        draft = null;
+    function show(id) {
+      ["step-topic", "step-to", "step-draft"].forEach(
+        (s) => (document.getElementById(s).style.display = s === id ? "block" : "none"),
+      );
+    }
 
-      function show(id) {
-        ["step-topic", "step-to", "step-draft"].forEach(
-          (s) =>
-            (document.getElementById(s).style.display =
-              s === id ? "block" : "none"),
-        );
-      }
+    function pickTopic(t) {
+      topic = t;
 
-      function pickTopic(t) {
-        topic = t;
+      show("step-to");
+    }
 
-        show("step-to");
-      }
+    async function pickTo(name, email) {
+      toName = name;
+      toEmail = email;
+      show("step-draft");
+      document.getElementById("draft-buttons").style.display = "none";
+      document.getElementById("subject").textContent = "Writing...";
+      document.getElementById("body").textContent = "";
+      draft = await draftEmail(topic, toName);
+      document.getElementById("subject").textContent = draft.subject;
+      document.getElementById("body").textContent = draft.body;
+      document.getElementById("draft-buttons").style.display = "grid";
+    }
 
-      async function pickTo(name, email) {
-        toName = name;
 
-        toEmail = email;
-
-        show("step-draft");
-
-        document.getElementById("subject").textContent = "Writing...";
-
-        document.getElementById("body").textContent = "";
-
-        draft = await draftEmail(topic, toName);
-
-        document.getElementById("subject").textContent = draft.subject;
-
-        document.getElementById("body").textContent = draft.body;
-      }
-
-      function openGmail() {
-        const url =
-          "https://mail.google.com/mail/?view=cm&fs=1" +
-          "&to=" +
-          encodeURIComponent(toEmail) +
-          "&su=" +
-          encodeURIComponent(draft.subject) +
-          "&body=" +
-          encodeURIComponent(draft.body);
-
-        window.open(url, "_blank");
-      }
-
-      function restart() {
-        show("step-topic");
-      }
-    </script>
-  </body>
-</html>
+    function openGmail() {
+      const url =
+        "https://mail.google.com/mail/?view=cm&fs=1" +
+        "&to=" + encodeURIComponent(toEmail) +
+        "&su=" + encodeURIComponent(draft.subject) +
+        "&body=" + encodeURIComponent(draft.body);
+      const tab = window.open(url, "_blank");
+      if (!tab) {
+        document.getElementById("subject").textContent = "Gmail was blocked: allow
