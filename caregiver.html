@@ -8,7 +8,7 @@
 </head>
 <body>
 
-  <!-- PART 1: LOGIN SCREEN (visible first) -->
+  <!-- PART 1: LOGIN SCREEN -->
   <section id="login-screen">
     <div class="card">
       <h1>EyeTalk Caregiver</h1>
@@ -31,14 +31,73 @@
       <h1>EyeTalk Caregiver</h1>
       <button id="logout-btn" type="button">Log out</button>
     </header>
+
+    <!-- Tabs -->
+    <nav class="tabs">
+      <button id="tab-profile" class="tab active" type="button">Profile</button>
+      <button id="tab-dashboard" class="tab" type="button">Live Dashboard</button>
+    </nav>
+
     <main>
-      <p>Logged in. Profile form and dashboard will go here.</p>
+      <!-- TAB 1: PROFILE + BACKGROUND FORM -->
+      <section id="panel-profile">
+        <h2>Patient profile</h2>
+        <p class="hint">Use fake patient data only.</p>
+
+        <form id="profile-form" autocomplete="off">
+          <label for="f-name">Patient name</label>
+          <input id="f-name" type="text">
+
+          <label for="f-age">Age</label>
+          <input id="f-age" type="number" min="0" max="120">
+
+          <label for="f-language">Language the patient speaks</label>
+          <select id="f-language">
+            <option value="en">English</option>
+            <option value="kn">Kannada</option>
+            <option value="hi">Hindi</option>
+            <option value="ml">Malayalam</option>
+          </select>
+
+          <label for="f-condition">Medical condition</label>
+          <textarea id="f-condition" rows="3"></textarea>
+
+          <label for="f-caregiverName">Caregiver name</label>
+          <input id="f-caregiverName" type="text">
+
+          <label for="f-caregiverPhone">Caregiver phone</label>
+          <input id="f-caregiverPhone" type="text">
+
+          <h2>Background (helps the AI)</h2>
+
+          <label for="f-occupation">Occupation</label>
+          <input id="f-occupation" type="text">
+
+          <label for="f-responsibilities">Everyday responsibilities</label>
+          <textarea id="f-responsibilities" rows="3"></textarea>
+
+          <label for="f-commonProblems">Common problems</label>
+          <textarea id="f-commonProblems" rows="3"></textarea>
+
+          <label for="f-notes">Notes</label>
+          <textarea id="f-notes" rows="3"></textarea>
+
+          <button id="save-btn" type="submit">Save profile</button><button id="demo-btn" type="button" class="secondary">Load demo patient</button>
+          <p id="save-msg" class="ok"></p>
+        </form>
+      </section>
+
+      <!-- TAB 2: LIVE DASHBOARD (placeholder for now) -->
+      <section id="panel-dashboard" hidden>
+        <h2>Live dashboard</h2>
+        <p>Dashboard coming in the next step.</p>
+      </section>
     </main>
   </section>
 
   <script src="js/store.js"></script>
   <script>
-    // Hard-coded demo login (visual separation only).
+    // ---------- LOGIN (demo only, not real security) ----------
     var DEMO_USER = "nurse";
     var DEMO_PASS = "eyetalk123";
 
@@ -46,7 +105,6 @@
     var appScreen = document.getElementById("app-screen");
     var errorBox = document.getElementById("login-error");
 
-    // Show the right screen depending on whether we are logged in.
     function showScreen() {
       var loggedIn = sessionStorage.getItem("eyetalkCaregiver") === "yes";
       loginScreen.hidden = loggedIn;
@@ -70,6 +128,76 @@
       showScreen();
     });
 
+    // ---------- TABS ----------
+    var tabProfile = document.getElementById("tab-profile");
+    var tabDashboard = document.getElementById("tab-dashboard");
+    var panelProfile = document.getElementById("panel-profile");
+    var panelDashboard = document.getElementById("panel-dashboard");
+
+    function showTab(name) {
+      var isProfile = name === "profile";
+      panelProfile.hidden = !isProfile;
+      panelDashboard.hidden = isProfile;
+      tabProfile.classList.toggle("active", isProfile);
+      tabDashboard.classList.toggle("active", !isProfile);
+    }
+    tabProfile.addEventListener("click", function () { showTab("profile"); });
+    tabDashboard.addEventListener("click", function () { showTab("dashboard"); });
+
+    // ---------- PROFILE FORM ----------
+    // These are the profile fields from store.js. Each one matches an input id "f-<field>".
+    var FIELDS = ["name", "age", "language", "condition", "caregiverName",
+                  "caregiverPhone", "occupation", "responsibilities",
+                  "commonProblems", "notes"];
+
+    // Put a saved profile into the form boxes.
+    function fillForm(profile) {
+      profile = profile || {};
+      FIELDS.forEach(function (field) {
+        var box = document.getElementById("f-" + field);
+        if (!box) return;
+        var value = profile[field];
+        box.value = (value === undefined || value === null) ? (field === "language" ? "en" : "") : value;
+      });
+    }
+
+    // Read the form boxes into a profile object.
+    function readForm() {
+      var profile = {};
+      FIELDS.forEach(function (field) {
+        profile[field] = document.getElementById("f-" + field).value.trim();
+      });
+      return profile;
+    }
+
+    document.getElementById("profile-form").addEventListener("submit", function (e) {
+      e.preventDefault(); // stop the page from reloading
+      EyeTalkStore.saveProfile(readForm());
+      var msg = document.getElementById("save-msg");
+      msg.textContent = "Saved.";
+      setTimeout(function () { msg.textContent = ""; }, 2500);
+    });
+
+       // ---------- LOAD DEMO PATIENT (fake data only) ----------
+    var DEMO_PATIENT = {
+      name: "Meera Kulkarni",
+      age: "52",
+      language: "en",
+      condition: "Recovering from a stroke. Cannot speak or move arms and legs. Can move eyes.",
+      caregiverName: "Rohan Kulkarni",
+      caregiverPhone: "90000 00000",
+      occupation: "School teacher (Class 8 Science)",
+      responsibilities: "Prepares lessons, grades tests, emails parents and the school office.",
+      commonProblems: "Throat dryness, back pain when lying flat, feels cold at night.",
+      notes: "Likes to be addressed as Madam. Family visits in the evening."
+    };
+
+    document.getElementById("demo-btn").addEventListener("click", function () {
+      fillForm(DEMO_PATIENT); // fills the boxes only
+      var msg = document.getElementById("save-msg");
+      msg.textContent = "Demo patient loaded. Click Save profile to keep it.";
+    });
+    fillForm(EyeTalkStore.getProfile()); // load the saved profile (or empty)
     showScreen();
   </script>
 </body>
