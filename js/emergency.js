@@ -1,10 +1,10 @@
-// OWNER: Sanvith | Emergency overlay, alert, 2-second dwell trigger
 // OWNER: Sanvith | EyeTalkEmergency: emergency overlay, speech, saved alert, and the 2-second dwell trigger
 // ---------------------------------------------------------------------------
-// THREE WAYS TO TRIGGER AN EMERGENCY (all lead to trigger())
+// FOUR WAYS TO TRIGGER AN EMERGENCY (all lead to trigger())
 //   1. Eye closed 3 seconds, or Space held 3 seconds -> event "eyetalk:emergency"
-//   2. The pointer rests on the Emergency button for 2 seconds ("dwell"),
-//      or the button is clicked/selected.
+//   2. The pointer rests on the Emergency button for 2 seconds ("dwell")
+//   3. The Emergency button is clicked, or highlighted by the scanner and selected
+//   4. A select (Space tap / blink) happens while the pointer is on the Emergency button
 //   Real gaze-based dwell is NOT built yet. startDwell()/stopDwell() are ready for it.
 //
 // WHAT HAPPENS ON AN EMERGENCY
@@ -39,6 +39,7 @@
 
   var els = {};
   var active = false;
+  var hovering = false; // true while the pointer is on the Emergency button
   var repeatTimer = null;
   var dwellFrame = null;
   var dwellStart = 0;
@@ -164,16 +165,29 @@
       trigger(e.detail && e.detail.source ? e.detail.source : "closure");
     });
 
-    // 2. The Emergency button: clicked (mouse, or selected by a blink) or dwelled on.
+    // 2. A select (Space tap or blink) while the pointer is on the Emergency button.
+    //    This listener is added BEFORE nav.js adds its own, so it runs first and pauses
+    //    the scanner before the scanner could click some other highlighted button.
+    window.addEventListener("eyetalk:select", function () {
+      if (hovering && !active) trigger("button-hover-select");
+    });
+
+    // 3. The Emergency button: clicked (mouse, or selected by the scanner) or dwelled on.
     if (els.button) {
       els.button.addEventListener("click", function () {
         trigger("button");
       });
-      els.button.addEventListener("mouseenter", startDwell);
-      els.button.addEventListener("mouseleave", stopDwell);
+      els.button.addEventListener("mouseenter", function () {
+        hovering = true;
+        startDwell();
+      });
+      els.button.addEventListener("mouseleave", function () {
+        hovering = false;
+        stopDwell();
+      });
     }
 
-    // 3. The caregiver cancels.
+    // 4. The caregiver cancels.
     if (els.cancelButton) els.cancelButton.addEventListener("click", cancel);
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") cancel();
