@@ -48,40 +48,52 @@ exports.handler = async (event) => {
   const url =
     "https://api.twilio.com/2010-04-01/Accounts/" + sid + "/Messages.json";
 
-  // Sends the approved template (trial accounts cannot send free text).
+  const auth = "Basic " + Buffer.from(sid + ":" + token).toString("base64");
 
-  const form = new URLSearchParams({
-    From: FROM,
-    To: "whatsapp:" + to,
-    ContentSid: CONTENT_SID,
-  });
+  // Sends one request to Twilio with the given fields
 
-  try {
+  async function sendToTwilio(fields) {
     const res = await fetch(url, {
       method: "POST",
 
       headers: {
-        Authorization:
-          "Basic " + Buffer.from(sid + ":" + token).toString("base64"),
-
+        Authorization: auth,
         "Content-Type": "application/x-www-form-urlencoded",
       },
 
-      body: form.toString(),
+      body: new URLSearchParams(
+        Object.assign({ From: FROM, To: "whatsapp:" + to }, fields),
+      ).toString(),
     });
 
-    const result = await res.json();
+    return { ok: res.ok, result: await res.json() };
+  }
 
-    if (!res.ok) {
+  try {
+    // 1. Try our own text (with the patient's name)
+
+    let r = await sendToTwilio({ Body: message });
+
+    let used = "text";
+
+    // 2. If Twilio refuses free text, send the approved template instead
+
+    if (!r.ok) {
+      r = await sendToTwilio({ ContentSid: CONTENT_SID });
+
+      used = "template";
+    }
+
+    if (!r.ok) {
       return {
         statusCode: 502,
-        body: JSON.stringify({ ok: false, error: result.message }),
+        body: JSON.stringify({ ok: false, error: r.result.message }),
       };
     }
 
     return {
       statusCode: 200,
-      body: JSON.stringify({ ok: true, id: result.sid }),
+      body: JSON.stringify({ ok: true, used: used, id: r.result.sid }),
     };
   } catch (e) {
     return {
