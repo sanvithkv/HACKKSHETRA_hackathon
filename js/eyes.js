@@ -36,6 +36,10 @@
   var DEFAULT_BLINK_MIN_MS = 400; // shorter closures are natural blinks
   var DEFAULT_BLINK_MAX_MS = 1500; // longer closures are not a "select"
   var EMERGENCY_MS = 3000; // closed this long = emergency
+  var LOOK_RIGHT_TH = 0.22; // (right - left) at or above this = looking right
+  var LOOK_LEFT_TH = -0.18; // at or below this = looking left
+  var LOOK_CENTRE_TH = 0.12; // must come back inside this before the next glance
+  var LOOK_HOLD_MS = 400;
   var CLOSURE_EVENT_FROM_MS = 800; // start sending progress events after this
   var FACE_LOST_MS = 300; // ignore face-detection drops shorter than this
   var MIN_FRAME_MS = 30; // at most about 30 detections per second
@@ -122,6 +126,8 @@
       th.closeTh = cal.closeTh;
       th.openTh = cal.openTh;
     }
+    var savedLook = store.getSetting("eyeLookCal", null);
+    if (savedLook) lookCal = savedLook;
     th.blinkMinMs = store.getSetting("blinkMinMs", DEFAULT_BLINK_MIN_MS);
     th.blinkMaxMs = store.getSetting("blinkMaxMs", DEFAULT_BLINK_MAX_MS);
   }
@@ -290,6 +296,113 @@
     }
   }
 
+  // ---- look left / right / up / down ------------------------------------------
+  var DIRS = ["left", "right", "up", "down"];
+  var lookDir = null;
+  var lookSince = 0;
+  var lookLocked = false; // true until the eyes come back to the centre
+  var lookH = 0; // + right, - left
+  var lookV = 0; // + up, - down
+  var lookStage = null; // used by calibration
+  var lookSamples = {};
+
+  // h, v = this person's resting values. The rest = how far from rest counts as a
+  // look. null = direction switched off. Calibration replaces these defaults.
+  var lookCal = { h: 0, v: 0, left: -LOOK_LEFT_TH, right: LOOK_RIGHT_TH, up: null, down: null };
+
+  function processLook(categories, now) {
+    var s = {};
+    categories.forEach(function (c) {
+      s[c.categoryName] = c.score;
+    });
+    lookH = (s.eyeLookInLeft + s.eyeLookOutRight - s.eyeLookOutLeft - s.eyeLookInRight) / 2;
+    lookV = (s.eyeLookUpLeft + s.eyeLookUpRight - s.eyeLookDownLeft - s.eyeLookDownRight) / 2;
+
+    if (calibrating) {
+      if (lookStage) lookSamples[lookStage].push({ h: lookH, v: lookV, blink: score });
+      return;
+    }
+
+    var dx = lookH - lookCal.h;
+    var dy = lookV - lookCal.v;
+    var moved = { left: -dx, right: dx, up: dy, down: -dy };
+    var best = null;
+    var bestStrength = 0; // 1.0 means "exactly at the threshold"
+    DIRS.forEach(function (k) {
+      var strength = lookCal[k] ? moved[k] / lookCal[k] : 0;
+      if (strength > bestStrength) {
+        best = k;
+        bestStrength = strength;
+      }
+    });
+
+    if (lookLocked) {
+      if (bestStrength < 0.55) lookLocked = false;
+      return;
+    }
+    // closeTh (not openTh) because looking down lowers the eyelids a little
+    var dir = !closedSince && score < th.closeTh && bestStrength >= 1 ? best : null;
+    if (dir !== lookDir) {
+      lookDir = dir;
+      lookSince = now;
+    } else if (dir && now - lookSince >= LOOK_HOLD_MS) {
+      lookLocked = true;
+      lookDir = null;
+      lastNote = "LOOK " + dir;
+      fire("eyetalk:look", { dir: dir });
+    }
+  }
+
+  // Record one calibration pose.
+  async function sampleLook(name, ms) {
+    lookSamples[name] = [];
+    lookStage = name;
+    await sleep(ms);
+    lookStage = null;
+  }
+
+  async function calibrateLook(ui, openMed, closedMed) {
+    var rest = lookSamples.centre || [];
+    if (rest.length < 10) return "none";
+    function mid(list, key) {
+      return median(list.map(function (x) { return x[key]; }));
+    }
+    var cal = { h: mid(rest, "h"), v: mid(rest, "v") };
+    var downBlink = 0;
+
+    for (var i = 0; i < DIRS.length; i++) {
+      var k = DIRS[i];
+      ui.set("Look " + k.toUpperCase(), "Move only your eyes. Hold until the beep.");
+      say("Look " + k + " and hold.");
+      await sleep(2000);
+      await sampleLook(k, 2000);
+      beep(880, 250);
+
+      var list = lookSamples[k];
+      var sideways = k === "left" || k === "right";
+      var sign = k === "right" || k === "up" ? 1 : -1;
+      var moved = list.length < 10 ? 0 : sign * (mid(list, sideways ? "h" : "v") - cal[sideways ? "h" : "v"]);
+      var needed = sideways ? 0.12 : 0.08; // smaller movements are too noisy
+      cal[k] = moved >= needed ? moved * 0.6 : null;
+      if (k === "down" && list.length) downBlink = mid(list, "blink");
+
+      ui.set("Now look at the CENTRE", "");
+      say("Centre.");
+      await sleep(1500);
+    }
+
+    // Looking down must never count as closing the eyes.
+    if (cal.down && downBlink + 0.1 > th.closeTh) {
+      if (downBlink + 0.1 <= closedMed - 0.1) th.closeTh = downBlink + 0.1;
+      else cal.down = null;
+    }
+
+    lookCal = cal;
+    lookLocked = true;
+    if (window.EyeTalkStore) window.EyeTalkStore.setSetting("eyeLookCal", cal);
+    return DIRS.filter(function (k) { return cal[k]; }).join(", ") || "none";
+  }
+
   // ---- the camera loop ---------------------------------------------------------
 
   function loop() {
@@ -328,6 +441,7 @@
       }
     }
     processFrame(l !== null && r !== null, l, r, now);
+    if (shapes && shapes.categories) processLook(shapes.categories, now);
     updatePanel(now);
   }
 
@@ -388,6 +502,7 @@
 
   function teardown() {
     running = false;
+    if (window.EyeTalkNav && window.EyeTalkNav.setManual) window.EyeTalkNav.setManual(false);
     cancelAnimationFrame(rafId);
     if (stream) {
       stream.getTracks().forEach(function (t) {
@@ -473,8 +588,11 @@
         await sleep(3000);
 
         calStage = "open";
+        lookSamples.centre = [];
+        lookStage = "centre";
         await countdown(ui, "Keep your eyes OPEN", 3000);
         calStage = null;
+        lookStage = null;
 
         beep(660, 150);
         ui.set("Now CLOSE your eyes", "Keep them closed until you hear a long beep.");
@@ -504,6 +622,11 @@
         var openTh = Math.max(0.1, Math.min(closeTh - 0.05, openMed + 0.4 * gap));
         th.closeTh = closeTh;
         th.openTh = openTh;
+        say("Open your eyes.");
+        await sleep(1500);
+        var working = await calibrateLook(ui, openMed, closedMed);
+        closeTh = th.closeTh; // may have been raised for looking down
+
         if (window.EyeTalkStore) {
           window.EyeTalkStore.setSetting("eyeCalibration", {
             closeTh: closeTh,
@@ -513,10 +636,11 @@
             at: new Date().toISOString(),
           });
         }
-        ui.set("Calibration done", "Open " + openMed.toFixed(2) + "  |  Closed " + closedMed.toFixed(2) + "  |  Close threshold " + closeTh.toFixed(2));
+        ui.set("Calibration done", "Working directions: " + working);
         await sleep(3000);
         return { ok: true, openMed: openMed, closedMed: closedMed, closeTh: closeTh, openTh: openTh };
       } finally {
+        lookStage = null;
         calStage = null;
         calibrating = false;
         ui.remove();
@@ -565,6 +689,9 @@
     makeButton("Camera off", function () {
       stop();
     });
+    makeButton("Look mode (G)", function () {
+      if (window.EyeTalkNav) window.EyeTalkNav.setManual(!window.EyeTalkNav.isManual());
+    });
 
     document.body.appendChild(panel);
 
@@ -591,6 +718,9 @@
       "L " + left.toFixed(2) + "  R " + right.toFixed(2) + "  avg " + score.toFixed(2) + "\n" +
       "close >= " + th.closeTh.toFixed(2) + "   open < " + th.openTh.toFixed(2) + "\n" +
       "blink " + th.blinkMinMs + "-" + th.blinkMaxMs + " ms   " + (delegateUsed || "?") + "\n" +
+      "H " + lookH.toFixed(2) + "  V " + lookV.toFixed(2) + "\n" +
+      "dirs: " + DIRS.filter(function (k) { return lookCal[k]; }).join(" ") + "\n" +
+      "mode: " + (window.EyeTalkNav && window.EyeTalkNav.isManual() ? "LOOK" : "auto scan") + "\n" +
       "last: " + (lastNote || "-");
   }
 
