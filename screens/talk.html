@@ -15,6 +15,7 @@
     <p>Nurse asked:</p>
 
     <h2 id="question">(pick a question)</h2>
+
     <button class="selectable" onclick="listen()">🎤 Listen to nurse</button>
 
     <div id="samples">
@@ -32,6 +33,16 @@
     </div>
 
     <div id="answers"></div>
+
+    <div id="confirm" style="display: none">
+      <h2>Say this: "<span id="chosen"></span>"?</h2>
+
+      <button class="selectable" onclick="confirmSay(true)">Yes, say it</button>
+
+      <button class="selectable" onclick="confirmSay(false)">
+        No, go back
+      </button>
+    </div>
 
     <script src="../js/ai.js"></script>
 
@@ -54,27 +65,80 @@
 
           btn.textContent = text;
 
+          btn.onclick = () => choose(text);
+
           box.appendChild(btn);
         });
       }
+
       function listen() {
         const Speech =
           window.SpeechRecognition || window.webkitSpeechRecognition;
+
         if (!Speech) {
           alert(
             "Mic not supported here. Use Chrome, or tap a sample question.",
           );
+
           return;
         }
+
         const rec = new Speech();
+
         rec.lang = "en-IN";
+
         document.getElementById("question").textContent = "Listening...";
+
         rec.onresult = (event) => ask(event.results[0][0].transcript);
+
         rec.onerror = () => {
           document.getElementById("question").textContent =
             "Didn't catch that. Tap a sample question.";
         };
+
         rec.start();
+      }
+
+      // Step 6: confirm before speaking. The AI never decides for the patient.
+
+      let chosenText = "";
+
+      function choose(text) {
+        chosenText = text;
+
+        document.getElementById("chosen").textContent = text;
+
+        document.getElementById("answers").style.display = "none";
+
+        document.getElementById("confirm").style.display = "block";
+      }
+
+      function confirmSay(yes) {
+        document.getElementById("confirm").style.display = "none";
+
+        document.getElementById("answers").style.display = "block";
+
+        if (!yes) return;
+
+        say(chosenText);
+
+        // Save to caregiver dashboard if Sanvith's store is loaded
+
+        if (window.EyeTalkStore) {
+          EyeTalkStore.addEvent({
+            type: "talk",
+            text: chosenText,
+            urgent: false,
+          });
+        }
+      }
+
+      function say(text) {
+        if (window.EyeTalkSpeech) {
+          EyeTalkSpeech.speak(text, "en-IN");
+        } else {
+          speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+        }
       }
     </script>
   </body>
