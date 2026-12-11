@@ -1,94 +1,193 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <!-- OWNER: Ishani | Email module -->
-  <title>EyeTalk - Email</title>
-  <link rel="stylesheet" href="../css/shared.css" />
-  <style>
-    .screen { padding: 16px; gap: 16px; }
-    h2 { text-align: center; font-size: 32px; margin-bottom: 16px; }
-    .grid { grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(110px, 1fr); gap: 16px; }
-    .tile { font-size: 32px; }
-    #body { white-space: pre-wrap; font: inherit; font-size: 24px; background: var(--tile);
-      border-radius: 16px; padding: 16px; margin-bottom: 16px; max-height: 40vh; overflow: auto; }
-  </style>
+  <head>
+    <meta charset="UTF-8" />
 
-</head>
-<body>
-  <main class="screen">
-    <h1>Email</h1>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <div id="step-topic">
-      <h2>What is the email about?</h2>
-      <div class="grid">
-        <button class="tile selectable" onclick="pickTopic('leave')">Leave</button>
-        <button class="tile selectable" onclick="pickTopic('meeting')">Meeting</button>
-        <button class="tile selectable" onclick="pickTopic('thanks')">Thanks</button>
-        <button class="tile selectable" onclick="pickTopic('report')">Report</button>
-        <button class="tile selectable" onclick="pickTopic('reschedule')">Reschedule</button>
+    <!-- OWNER: Ishani | Email module -->
+
+    <title>EyeTalk - Email</title>
+
+    <link rel="stylesheet" href="../css/shared.css" />
+
+    <style>
+      .screen {
+        padding: 16px;
+        gap: 16px;
+      }
+
+      h2 {
+        text-align: center;
+        font-size: 32px;
+        margin-bottom: 16px;
+      }
+
+      .grid {
+        grid-template-columns: repeat(3, 1fr);
+        grid-auto-rows: minmax(110px, 1fr);
+        gap: 16px;
+      }
+
+      .tile {
+        font-size: 32px;
+      }
+
+      #body {
+        white-space: pre-wrap;
+        font: inherit;
+        font-size: 24px;
+        background: var(--tile);
+
+        border-radius: 16px;
+        padding: 16px;
+        margin-bottom: 16px;
+        max-height: 40vh;
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="screen">
+      <h1>Email</h1>
+
+      <div id="step-topic">
+        <h2>What is the email about?</h2>
+
+        <div class="grid">
+          <button class="tile selectable" onclick="pickTopic('leave')">
+            Leave
+          </button>
+
+          <button class="tile selectable" onclick="pickTopic('meeting')">
+            Meeting
+          </button>
+
+          <button class="tile selectable" onclick="pickTopic('thanks')">
+            Thanks
+          </button>
+
+          <button class="tile selectable" onclick="pickTopic('report')">
+            Report
+          </button>
+
+          <button class="tile selectable" onclick="pickTopic('reschedule')">
+            Reschedule
+          </button>
+        </div>
       </div>
-    </div>
 
+      <div id="step-to" style="display: none">
+        <h2>Who is it for?</h2>
 
-    <div id="step-to" style="display: none">
-      <h2>Who is it for?</h2>
-      <div class="grid">
-        <button class="tile selectable" onclick="pickTo('Manager', 'manager@example.com')">Manager</button>
-        <button class="tile selectable" onclick="pickTo('Team', 'team@example.com')">Team</button>
-        <button class="tile selectable" onclick="pickTo('Family', 'family@example.com')">Family</button>
+        <div class="grid">
+          <button
+            class="tile selectable"
+            onclick="pickTo('Manager', 'manager@example.com')"
+          >
+            Manager
+          </button>
+
+          <button
+            class="tile selectable"
+            onclick="pickTo('Team', 'team@example.com')"
+          >
+            Team
+          </button>
+
+          <button
+            class="tile selectable"
+            onclick="pickTo('Family', 'family@example.com')"
+          >
+            Family
+          </button>
+        </div>
       </div>
-    </div>
 
-    <div id="step-draft" style="display: none">
-      <h2 id="subject"></h2>
-      <pre id="body"></pre>
-      <div class="grid" id="draft-buttons">
-        <button class="tile selectable" onclick="openGmail()">Open in Gmail</button>
-        <button class="tile selectable" onclick="restart()">Start again</button>
+      <div id="step-draft" style="display: none">
+        <h2 id="subject"></h2>
+
+        <pre id="body"></pre>
+
+        <div class="grid" id="draft-buttons">
+          <button class="tile selectable" onclick="openGmail()">
+            Open in Gmail
+          </button>
+
+          <button class="tile selectable" onclick="restart()">
+            Start again
+          </button>
+        </div>
       </div>
+    </main>
 
-    </div>
-  </main>
+    <script src="../js/store.js"></script>
 
-  <script src="../js/store.js"></script>
-  <script src="../js/ai.js"></script>
-  <script>
-    let topic = "", toName = "", toEmail = "", draft = null;
+    <script src="../js/ai.js"></script>
 
-    function show(id) {
-      ["step-topic", "step-to", "step-draft"].forEach(
-        (s) => (document.getElementById(s).style.display = s === id ? "block" : "none"),
-      );
-    }
+    <script>
+      let topic = "",
+        toName = "",
+        toEmail = "",
+        draft = null;
 
-    function pickTopic(t) {
-      topic = t;
+      function show(id) {
+        ["step-topic", "step-to", "step-draft"].forEach(
+          (s) =>
+            (document.getElementById(s).style.display =
+              s === id ? "block" : "none"),
+        );
+      }
 
-      show("step-to");
-    }
+      function pickTopic(t) {
+        topic = t;
 
-    async function pickTo(name, email) {
-      toName = name;
-      toEmail = email;
-      show("step-draft");
-      document.getElementById("draft-buttons").style.display = "none";
-      document.getElementById("subject").textContent = "Writing...";
-      document.getElementById("body").textContent = "";
-      draft = await draftEmail(topic, toName);
-      document.getElementById("subject").textContent = draft.subject;
-      document.getElementById("body").textContent = draft.body;
-      document.getElementById("draft-buttons").style.display = "grid";
-    }
+        show("step-to");
+      }
 
+      async function pickTo(name, email) {
+        toName = name;
 
-    function openGmail() {
-      const url =
-        "https://mail.google.com/mail/?view=cm&fs=1" +
-        "&to=" + encodeURIComponent(toEmail) +
-        "&su=" + encodeURIComponent(draft.subject) +
-        "&body=" + encodeURIComponent(draft.body);
-      const tab = window.open(url, "_blank");
-      if (!tab) {
-        document.getElementById("subject").textContent = "Gmail was blocked: allow"}}
+        toEmail = email;
+
+        show("step-draft");
+
+        document.getElementById("draft-buttons").style.display = "none";
+
+        document.getElementById("subject").textContent = "Writing...";
+
+        document.getElementById("body").textContent = "";
+
+        draft = await draftEmail(topic, toName);
+
+        document.getElementById("subject").textContent = draft.subject;
+
+        document.getElementById("body").textContent = draft.body;
+
+        document.getElementById("draft-buttons").style.display = "grid";
+      }
+
+      function openGmail() {
+        const url =
+          "https://mail.google.com/mail/?view=cm&fs=1" +
+          "&to=" +
+          encodeURIComponent(toEmail) +
+          "&su=" +
+          encodeURIComponent(draft.subject) +
+          "&body=" +
+          encodeURIComponent(draft.body);
+
+        const tab = window.open(url, "_blank");
+
+        if (!tab) {
+          document.getElementById("subject").textContent =
+            "Gmail was blocked: allow pop-ups";
+        }
+      }
+
+      function restart() {
+        show("step-topic");
+      }
+    </script>
+  </body>
+</html>
