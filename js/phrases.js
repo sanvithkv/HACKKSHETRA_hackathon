@@ -31,3 +31,32 @@ const EyeTalkPhrases = {
     makeNeed("tired",  "😴", "I am tired",  "I am tired.")
   ]
 };
+// ---------------------------------------------------------------
+// KANNADA (kn): UNCHECKED. Must be read by a native speaker before the demo.
+// Fills in kn labels and spoken sentences over the English fallback.
+// ---------------------------------------------------------------
+var KN = {
+  // needs
+  water:    { label: "ನೀರು",               say: "ನನಗೆ ನೀರು ಬೇಕು." },
+  food:     { label: "ಆಹಾರ",               say: "ನನಗೆ ಹಸಿವಾಗಿದೆ. ಆಹಾರ ಬೇಕು." },
+  washroom: { label: "ಶೌಚಾಲಯ",            say: "ನನಗೆ ಶೌಚಾಲಯಕ್ಕೆ ಹೋಗಬೇಕು." },
+  blanket:  { label: "ಹೊದಿಕೆ",             say: "ನನಗೆ ಹೊದಿಕೆ ಬೇಕು." },
+  bed:      { label: "ಹಾಸಿಗೆ ಸರಿಪಡಿಸಿ",     say: "ದಯವಿಟ್ಟು ನನ್ನ ಹಾಸಿಗೆಯನ್ನು ಸರಿಪಡಿಸಿ." },
+  medicine: { label: "ಔಷಧಿ",              say: "ನನಗೆ ಔಷಧಿ ಬೇಕು." },
+  family:   { label: "ಕುಟುಂಬಕ್ಕೆ ಕರೆ ಮಾಡಿ",  say: "ದಯವಿಟ್ಟು ನನ್ನ ಕುಟುಂಬಕ್ಕೆ ಕರೆ ಮಾಡಿ." },
+  // quick phrases
+  thanks:   { label: "ಧನ್ಯವಾದಗಳು",         say: "ಧನ್ಯವಾದಗಳು." },
+  wait:     { label: "ದಯವಿಟ್ಟು ಕಾಯಿರಿ",      say: "ದಯವಿಟ್ಟು ಕಾಯಿರಿ." },
+  love:     { label: "ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ", say: "ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ." },
+  yes:      { label: "ಹೌದು",               say: "ಹೌದು." },
+  no:       { label: "ಇಲ್ಲ",                say: "ಇಲ್ಲ." },
+  tired:    { label: "ಆಯಾಸ",               say: "ನನಗೆ ಆಯಾಸವಾಗಿದೆ." }
+};
+
+// Merge Kannada over the English fallback.
+EyeTalkPhrases.needs.concat(EyeTalkPhrases.quick).forEach(function (item) {
+  var t = KN[item.id];
+  if (!t) return;
+  item.kn = t.label;
+  item.say.kn = t.say;
+});
