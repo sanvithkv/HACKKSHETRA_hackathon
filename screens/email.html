@@ -110,6 +110,8 @@
         <pre id="body"></pre>
 
         <div class="grid" id="draft-buttons">
+          <button class="tile selectable" onclick="sendEmail()">Send</button>
+
           <button class="tile selectable" onclick="openGmail()">
             Open in Gmail
           </button>
@@ -121,6 +123,8 @@
       </div>
     </main>
 
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+
     <script src="../js/store.js"></script>
 
     <script src="../js/ai.js"></script>
@@ -130,6 +134,14 @@
         toName = "",
         toEmail = "",
         draft = null;
+
+      // EmailJS codes (safe to keep in code)
+
+      const EMAILJS_SERVICE = "service_ocji4ce";
+
+      const EMAILJS_TEMPLATE = "template_jxhcodh";
+
+      emailjs.init({ publicKey: "UAFfve9EoShPHGc7C" });
 
       function show(id) {
         ["step-topic", "step-to", "step-draft"].forEach(
@@ -182,6 +194,42 @@
         if (!tab) {
           document.getElementById("subject").textContent =
             "Gmail was blocked: allow pop-ups";
+        }
+      }
+
+      async function sendEmail() {
+        const subjectEl = document.getElementById("subject");
+
+        document.getElementById("draft-buttons").style.display = "none";
+
+        subjectEl.textContent = "Sending...";
+
+        try {
+          await emailjs.send(EMAILJS_SERVICE, EMAILJS_TEMPLATE, {
+            to_email: toEmail,
+
+            subject: draft.subject,
+
+            message: draft.body,
+          });
+
+          subjectEl.textContent = "Email sent to " + toName + "!";
+
+          if (window.EyeTalkStore) {
+            EyeTalkStore.addEvent({
+              type: "work",
+              text: "Email sent to " + toName + ": " + draft.subject,
+              urgent: false,
+            });
+          }
+
+          setTimeout(restart, 3000); // back to start after 3 seconds
+        } catch (err) {
+          console.warn("EmailJS failed:", err);
+
+          subjectEl.textContent = "Could not send. Try Open in Gmail.";
+
+          document.getElementById("draft-buttons").style.display = "grid";
         }
       }
 
