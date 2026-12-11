@@ -1,4 +1,4 @@
-const DEMO_MODE = true; // true = canned answers, no server needed
+const DEMO_MODE = false; // true = canned answers, no server needed
 
 const FALLBACK = {
   default: "Sorry, I can't answer right now.",
