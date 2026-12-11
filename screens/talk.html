@@ -1,145 +1,121 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- OWNER: Ishani | Talk module -->
+  <title>EyeTalk - Talk</title>
+  <link rel="stylesheet" href="../css/shared.css" />
+  <style>
+    .screen { padding: 16px; gap: 16px; }
+    h2 { text-align: center; font-size: 36px; }
+    .grid { grid-auto-rows: minmax(100px, 1fr); gap: 16px; }
+    .screen button { background: var(--tile); color: var(--text); border: 4px solid var(--edge);
+      border-radius: 20px; font: inherit; font-weight: 700; font-size: 32px; padding: 12px; cursor: pointer; }
+    #samples { display: contents; }
+    /* keep the answers as a grid, even when the script sets display: block */
 
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-
-    <!-- OWNER: Ishani | Talk module -->
-
-    <title>EyeTalk - screens/talk.html</title>
-  </head>
-  <body>
+    #answers:not([style*="none"]) { display: grid !important; }
+    #answers:empty { display: none !important; }
+    /* while confirming, show only Yes and No */
+    .screen:has(#confirm[style*="block"]) .asking { display: none; }
+    #confirm h2 { margin-bottom: 16px; }
+    #confirm .grid { min-height: 220px; }
+  </style>
+</head>
+<body>
+  <main class="screen">
     <h1>Talk</h1>
+    <h2>Nurse asked: <span id="question">(pick a question)</span></h2>
 
-    <p>Nurse asked:</p>
+    <div class="grid asking">
+      <button class="selectable" onclick="listen()">🎤 Listen to nurse</button>
+      <div id="samples">
 
-    <h2 id="question">(pick a question)</h2>
-
-    <button class="selectable" onclick="listen()">🎤 Listen to nurse</button>
-
-    <div id="samples">
-      <button class="selectable" onclick="ask('Are you hungry?')">
-        Are you hungry?
-      </button>
-
-      <button class="selectable" onclick="ask('Do you want to sleep?')">
-        Do you want to sleep?
-      </button>
-
-      <button class="selectable" onclick="ask('Shall I call your family?')">
-        Shall I call your family?
-      </button>
+        <button class="selectable" onclick="ask('Are you hungry?')">Are you hungry?</button>
+        <button class="selectable" onclick="ask('Do you want to sleep?')">Do you want to sleep?</button>
+        <button class="selectable" onclick="ask('Shall I call your family?')">Shall I call your family?</button>
+      </div>
     </div>
 
-    <div id="answers"></div>
+    <div id="answers" class="grid"></div>
 
     <div id="confirm" style="display: none">
       <h2>Say this: "<span id="chosen"></span>"?</h2>
-
-      <button class="selectable" onclick="confirmSay(true)">Yes, say it</button>
-
-      <button class="selectable" onclick="confirmSay(false)">
-        No, go back
-      </button>
+      <div class="grid">
+        <button class="selectable" onclick="confirmSay(true)">✅ Yes, say it</button>
+        <button class="selectable" onclick="confirmSay(false)">❌ No, go back</button>
+      </div>
     </div>
+  </main>
 
-    <script src="../js/ai.js"></script>
 
-    <script>
-      async function ask(q) {
-        document.getElementById("question").textContent = q;
+  <script src="../js/store.js"></script>
+  <script src="../js/speech.js"></script>
+  <script src="../js/ai.js"></script>
+  <script>
+    async function ask(q) {
+      document.getElementById("question").textContent = q;
+      const box = document.getElementById("answers");
+      box.innerHTML = "Thinking...";
+      const options = await getAnswerOptions(q);
+      box.innerHTML = "";
+      options.forEach((text) => {
+        const btn = document.createElement("button");
+        btn.className = "selectable";
+        btn.textContent = text;
+        btn.onclick = () => choose(text);
 
-        const box = document.getElementById("answers");
+        box.appendChild(btn);
+      });
+    }
 
-        box.innerHTML = "Thinking...";
-
-        const options = await getAnswerOptions(q);
-
-        box.innerHTML = "";
-
-        options.forEach((text) => {
-          const btn = document.createElement("button");
-
-          btn.className = "selectable";
-
-          btn.textContent = text;
-
-          btn.onclick = () => choose(text);
-
-          box.appendChild(btn);
-        });
+    function listen() {
+      const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Speech) {
+        alert("Mic not supported here. Use Chrome, or tap a sample question.");
+        return;
       }
+      const rec = new Speech();
+      rec.lang = "en-IN";
+      document.getElementById("question").textContent = "Listening...";
+      rec.onresult = (event) => ask(event.results[0][0].transcript);
+      rec.onerror = () => {
+        document.getElementById("question").textContent = "Didn't catch that. Tap a sample question.";
 
-      function listen() {
-        const Speech =
-          window.SpeechRecognition || window.webkitSpeechRecognition;
+      };
+      rec.start();
+    }
 
-        if (!Speech) {
-          alert(
-            "Mic not supported here. Use Chrome, or tap a sample question.",
-          );
+    // Confirm before speaking. The AI never decides for the patient.
+    let chosenText = "";
 
-          return;
-        }
+    function choose(text) {
+      chosenText = text;
+      document.getElementById("chosen").textContent = text;
+      document.getElementById("answers").style.display = "none";
+      document.getElementById("confirm").style.display = "block";
+    }
 
-        const rec = new Speech();
+    function confirmSay(yes) {
+      document.getElementById("confirm").style.display = "none";
 
-        rec.lang = "en-IN";
-
-        document.getElementById("question").textContent = "Listening...";
-
-        rec.onresult = (event) => ask(event.results[0][0].transcript);
-
-        rec.onerror = () => {
-          document.getElementById("question").textContent =
-            "Didn't catch that. Tap a sample question.";
-        };
-
-        rec.start();
+      document.getElementById("answers").style.display = "block";
+      if (!yes) return;
+      say(chosenText);
+      if (window.EyeTalkStore) {
+        EyeTalkStore.addEvent({ type: "talk", text: chosenText, urgent: false });
       }
+    }
 
-      // Step 6: confirm before speaking. The AI never decides for the patient.
-
-      let chosenText = "";
-
-      function choose(text) {
-        chosenText = text;
-
-        document.getElementById("chosen").textContent = text;
-
-        document.getElementById("answers").style.display = "none";
-
-        document.getElementById("confirm").style.display = "block";
+    function say(text) {
+      if (window.EyeTalkSpeech) {
+        EyeTalkSpeech.speak(text, "en-IN");
+      } else {
+        speechSynthesis.speak(new SpeechSynthesisUtterance(text));
       }
+    }
+  </script>
 
-      function confirmSay(yes) {
-        document.getElementById("confirm").style.display = "none";
-
-        document.getElementById("answers").style.display = "block";
-
-        if (!yes) return;
-
-        say(chosenText);
-
-        // Save to caregiver dashboard if Sanvith's store is loaded
-
-        if (window.EyeTalkStore) {
-          EyeTalkStore.addEvent({
-            type: "talk",
-            text: chosenText,
-            urgent: false,
-          });
-        }
-      }
-
-      function say(text) {
-        if (window.EyeTalkSpeech) {
-          EyeTalkSpeech.speak(text, "en-IN");
-        } else {
-          speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-        }
-      }
-    </script>
-  </body>
+</body>
 </html>
