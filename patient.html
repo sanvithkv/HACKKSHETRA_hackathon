@@ -18,8 +18,8 @@
       #btnBack { background: #fff; color: #0b3d6b; min-width: 150px; }
       #btnBack:disabled { opacity: 0.35; cursor: default; }
       #patientName { flex: 1; font-size: 28px; font-weight: bold; text-align: center; }
-      #camStatus { display: flex; align-items: center; gap: 8px; font-size: 18px; }
-      #camDot { width: 18px; height: 18px; border-radius: 50%; background: #888; }
+      #camStatus { display: flex; align-items: center; gap: 8px; font-size: 18px; max-width: 360px; }
+      #camDot { flex: none; width: 18px; height: 18px; border-radius: 50%; background: #888; }
       #btnEmergency { position: relative; overflow: hidden; background: #d00000; color: #fff; min-width: 220px; }
       #dwellFill { position: absolute; left: 0; bottom: 0; height: 8px; width: 0; background: #ffc800; }
 
@@ -66,13 +66,13 @@
     <!-- Every patient screen opens inside this frame. -->
     <iframe id="screen" title="EyeTalk screen"></iframe>
 
-    <!-- START SCREEN: Chrome only allows speech after a real click or key press. -->
+    <!-- START SCREEN: Chrome only allows speech and the camera after a real click or key press. -->
     <div id="startOverlay">
       <h1>EyeTalk</h1>
-      <p>Blink once (or tap the Space key) to choose the highlighted button.</p>
+      <p>Close your eyes for about half a second to a second (or tap the Space key) to choose the highlighted button.</p>
       <p>Close your eyes for 3 seconds (or hold Space for 3 seconds) for an emergency.</p>
       <button id="btnStart">START</button>
-      <p style="font-size: 18px; opacity: 0.8">Use Google Chrome. Allow the camera if it asks.</p>
+      <p style="font-size: 18px; opacity: 0.8">Use Google Chrome. Click Allow when it asks for the camera.</p>
     </div>
 
     <!-- EMERGENCY SCREEN: shown by js/emergency.js -->
@@ -87,6 +87,7 @@
     <script src="js/speech.js"></script>
     <script src="js/nav.js"></script>
     <script src="js/emergency.js"></script>
+    <script src="js/eyes.js"></script>
     <script>
       (function () {
         "use strict";
@@ -151,7 +152,7 @@
           if (change.kind === "profile" || change.kind === "all") refreshName();
         });
 
-        // ---- camera status light (eyes.js will call setCameraStatus) -----------
+        // ---- camera status light (eyes.js calls setCameraStatus) ---------------
         var CAMERA_STATES = {
           off: { color: "#888888", text: "Camera off" },
           loading: { color: "#f0a000", text: "Camera starting..." },
@@ -186,8 +187,9 @@
           document.getElementById("startOverlay").hidden = true;
           EyeTalkNav.init({ frame: "screen" });
 
-          // eyes.js (camera) does not exist yet. Until it does, we run in keyboard mode.
+          // Start the camera. The Space key keeps working even if the camera fails.
           if (window.EyeTalkEyes && typeof window.EyeTalkEyes.start === "function") {
+            setCameraStatus("loading");
             window.EyeTalkEyes.start();
           } else {
             setCameraStatus("keyboard");

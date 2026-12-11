@@ -1,13 +1,101 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- OWNER: Ishani | Work: Research -->
-  <title>EyeTalk - screens/research.html</title>
-</head>
-<body>
-  <h1>screens/research.html</h1>
-  <p>Placeholder file. Owner: Ishani</p>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <!-- OWNER: Ishani | Research module -->
+
+    <title>EyeTalk - screens/research.html</title>
+  </head>
+  <body>
+    <h1>Research</h1>
+
+    <!-- Part 1: pick a topic -->
+
+    <div id="step-topic">
+      <h2>What do you want to learn about?</h2>
+
+      <button class="selectable" onclick="lookUp('Stroke')">Stroke</button>
+
+      <button class="selectable" onclick="lookUp('Physical therapy')">
+        Physical therapy
+      </button>
+
+      <button class="selectable" onclick="lookUp('Cricket')">Cricket</button>
+
+      <button class="selectable" onclick="lookUp('India')">India</button>
+
+      <button class="selectable" onclick="lookUp('Music')">Music</button>
+    </div>
+
+    <!-- Part 2: show the result -->
+
+    <div id="step-result" style="display: none">
+      <h2 id="title"></h2>
+
+      <p id="summary" style="font-size: 22px"></p>
+
+      <button class="selectable" onclick="readAloud()">Read aloud</button>
+
+      <button class="selectable" onclick="restart()">Another topic</button>
+    </div>
+
+    <script src="../js/ai.js"></script>
+
+    <script>
+      let currentText = "";
+
+      async function lookUp(topic) {
+        document.getElementById("step-topic").style.display = "none";
+
+        document.getElementById("step-result").style.display = "block";
+
+        document.getElementById("title").textContent = topic;
+
+        document.getElementById("summary").textContent = "Searching...";
+
+        try {
+          // Wikipedia's free summary API. No key needed.
+
+          const url =
+            "https://en.wikipedia.org/api/rest_v1/page/summary/" +
+            encodeURIComponent(topic);
+
+          const res = await fetch(url);
+
+          if (!res.ok) throw new Error("Wikipedia error " + res.status);
+
+          const data = await res.json();
+
+          currentText = data.extract;
+        } catch (err) {
+          console.warn(err);
+
+          currentText = "Sorry, I could not find information right now.";
+        }
+
+        document.getElementById("summary").textContent = currentText;
+      }
+
+      function readAloud() {
+        if (window.EyeTalkSpeech) {
+          EyeTalkSpeech.speak(currentText, "en-IN");
+        } else {
+          speechSynthesis.cancel();
+
+          speechSynthesis.speak(new SpeechSynthesisUtterance(currentText));
+        }
+      }
+
+      function restart() {
+        speechSynthesis.cancel();
+
+        document.getElementById("step-result").style.display = "none";
+
+        document.getElementById("step-topic").style.display = "block";
+      }
+    </script>
+  </body>
 </html>
