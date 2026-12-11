@@ -1,13 +1,73 @@
+<!-- EyeTalk - screens/pain.html | Owner: Amogha -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- OWNER: Amogha | I'm in pain: body regions + 1-10 scale -->
-  <title>EyeTalk - screens/pain.html</title>
+  <title>EyeTalk - I'm in pain</title>
+  <link rel="stylesheet" href="../css/shared.css">
+  <style>
+    .grid { grid-auto-rows: minmax(100px, 1fr); }
+    .grid.body { grid-template-columns: repeat(3, 1fr);
+      grid-template-areas: ". head ." "arms chest back" ". stomach ." ". legs ."; }
+  </style>
 </head>
 <body>
-  <h1>screens/pain.html</h1>
-  <p>Placeholder file. Owner: Amogha</p>
+  <main class="screen">
+
+    <h1 id="title">Where does it hurt?</h1>
+    <div class="grid body" id="grid"></div>
+    <div class="message" id="message" hidden></div>
+  </main>
+
+  <script src="../js/store.js"></script>
+  <script src="../js/speech.js"></script>
+  <script>
+    const title = document.getElementById('title');
+    const grid = document.getElementById('grid');
+    const message = document.getElementById('message');
+
+    function addButton(label, onClick) {
+      const button = document.createElement('button');
+      button.className = 'tile selectable';
+      button.textContent = label;
+
+      button.onclick = onClick;
+      grid.appendChild(button);
+      return button;
+    }
+
+    // Step 1: body parts, placed roughly like a body
+    ['Head', 'Chest', 'Stomach', 'Back', 'Arms', 'Legs'].forEach(function (region) {
+      const button = addButton(region, function () { askLevel(region); });
+      button.style.gridArea = region.toLowerCase();
+    });
+
+    // Step 2: pain level, green (1) to red (10)
+    function askLevel(region) {
+      title.textContent = region + ': how bad is it?';
+      grid.innerHTML = '';
+      grid.className = 'grid cols-5';
+
+      for (let level = 1; level <= 10; level++) {
+        const button = addButton(level, function () { send(region, level); });
+        button.style.background = 'hsl(' + (120 - (level - 1) * 13.3) + ', 70%, 28%)';
+      }
+    }
+
+    function send(region, level) {
+      const text = 'Pain in my ' + region.toLowerCase() + ', level ' + level + ' out of 10.';
+      EyeTalkStore.addEvent({ type: 'pain', text: text, urgent: level >= 8,
+        extra: { region: region, level: level } });
+      EyeTalkSpeech.speak(text, 'en');
+
+      grid.innerHTML = '';
+      grid.hidden = true;
+      message.textContent = 'Sent to caregiver: ' + text;
+      message.hidden = false;
+
+      setTimeout(function () { location.href = 'home.html'; }, 3000);
+    }
+  </script>
 </body>
 </html>
