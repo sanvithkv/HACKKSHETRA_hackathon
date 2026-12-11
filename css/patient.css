@@ -1,1 +1,22 @@
 /* OWNER: Amogha | Patient shell styles and emergency overlay */
+
+/* Dark top bar to match the screens */
+#topbar { background: #060c24; border-bottom: 2px solid var(--edge); }
+#closureBar { background: var(--tile); }
+#closureFill { background: var(--focus); }
+
+/* Yellow highlight when the scanner reaches Back or Emergency */
+.shell-selectable.scan-focus {
+  outline: 8px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Emergency screen: very large and readable from across the room */
+#emergencyOverlay h1 { font-size: clamp(56px, 12vw, 150px); }
+#emergencyOverlay p { font-size: clamp(32px, 4vw, 56px); font-weight: 700; }
+
+#btnCancelEmergency { background: #fff; color: #8a0000; font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  #emergencyOverlay { animation: none; }
+}
