@@ -1,43 +1,76 @@
-/* Owner: Shamitha. Styles for the caregiver page. */
-body {
-  margin: 0;
-  font-family: Arial, sans-serif;
-  background: #f2f5f9;
-  color: #1a1a1a;
-}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EyeTalk - Caregiver</title>
+  <link rel="stylesheet" href="css/caregiver.css">
+</head>
+<body>
 
-[hidden] { display: none !important; }
+  <!-- PART 1: LOGIN SCREEN (visible first) -->
+  <section id="login-screen">
+    <div class="card">
+      <h1>EyeTalk Caregiver</h1>
+      <p class="hint">Demo login only. This is not real security.</p>
 
-#login-screen {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
+      <label for="username">Username</label>
+      <input id="username" type="text" autocomplete="off">
 
-.card {
-  background: #fff;
-  padding: 32px;
-  border-radius: 12px;
-  width: 340px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
-}
+      <label for="password">Password</label>
+      <input id="password" type="password">
 
+      <button id="login-btn" type="button">Log in</button>
+      <p id="login-error" class="error"></p>
+    </div>
+  </section>
 
-  cursor: pointer;
-}
+  <!-- PART 2: MAIN APP (hidden until login works) -->
+  <section id="app-screen" hidden>
+    <header class="topbar">
+      <h1>EyeTalk Caregiver</h1>
+      <button id="logout-btn" type="button">Log out</button>
+    </header>
+    <main>
+      <p>Logged in. Profile form and dashboard will go here.</p>
+    </main>
+  </section>
 
-.error { color: #c00; min-height: 20px; }
+  <script src="js/store.js"></script>
+  <script>
+    // Hard-coded demo login (visual separation only).
+    var DEMO_USER = "nurse";
+    var DEMO_PASS = "eyetalk123";
 
-.topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px 24px;
-  background: #fff;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.1);
-}
-.topbar h1 { margin: 0; font-size: 22px; }
-.topbar button { margin: 0; }
+    var loginScreen = document.getElementById("login-screen");
+    var appScreen = document.getElementById("app-screen");
+    var errorBox = document.getElementById("login-error");
 
-main { padding: 24px; 
+    // Show the right screen depending on whether we are logged in.
+    function showScreen() {
+      var loggedIn = sessionStorage.getItem("eyetalkCaregiver") === "yes";
+      loginScreen.hidden = loggedIn;
+      appScreen.hidden = !loggedIn;
+    }
+
+    document.getElementById("login-btn").addEventListener("click", function () {
+      var u = document.getElementById("username").value.trim();
+      var p = document.getElementById("password").value;
+      if (u === DEMO_USER && p === DEMO_PASS) {
+        sessionStorage.setItem("eyetalkCaregiver", "yes");
+        errorBox.textContent = "";
+        showScreen();
+      } else {
+        errorBox.textContent = "Wrong username or password.";
+      }
+    });
+
+    document.getElementById("logout-btn").addEventListener("click", function () {
+      sessionStorage.removeItem("eyetalkCaregiver");
+      showScreen();
+    });
+
+    showScreen();
+  </script>
+</body>
+</html>
