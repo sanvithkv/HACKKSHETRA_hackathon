@@ -28,12 +28,13 @@ body {
 
 label { display: block; margin-top: 14px; font-weight: bold; }
 
-input {
+input, textarea, select {
   width: 100%;
   box-sizing: border-box;
   padding: 10px;
   margin-top: 4px;
   font-size: 16px;
+  font-family: inherit;
   border: 1px solid #aab;
   border-radius: 6px;
 }
@@ -50,6 +51,7 @@ button {
 }
 
 .error { color: #c00; min-height: 20px; }
+.ok { color: #0a7a2f; min-height: 20px; font-weight: bold; }
 
 .topbar {
   display: flex;
@@ -63,23 +65,35 @@ button {
 .topbar button { margin: 0; }
 
 main { padding: 24px; }
+h2 { margin-bottom: 4px; }
+
 /* ---- tabs ---- */
 .tabs { display: flex; gap: 8px; padding: 12px 24px 0; }
 .tab { margin: 0; background: #dde5f0; color: #1a1a1a; }
 .tab.active { background: #1f6feb; color: #fff; }
 
-/* ---- forms ---- */
+/* ---- form ---- */
 #profile-form { max-width: 560px; }
-textarea, select {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 10px;
-  margin-top: 4px;
-  font-size: 16px;
-  font-family: inherit;
-  border: 1px solid #aab;
-  border-radius: 6px;
-}
-.ok { color: #0a7a2f; min-height: 20px; font-weight: bold; }
-h2 { margin-bottom: 4px; }
 .secondary { background: #5b6b80; margin-left: 8px; }
+
+/* ---- dashboard ---- */
+#events-table { width: 100%; max-width: 900px; border-collapse: collapse; background: #fff; }
+#events-table th, #events-table td { text-align: left; padding: 10px; border-bottom: 1px solid #dde; }
+#events-table th { background: #e8eef7; }
+.urgent-row td { background: #ffe3e3; font-weight: bold; color: #a00000; }
+.dash-actions { display: flex; gap: 8px; align-items: center; margin: 12px 0; }
+.dash-actions button { margin: 0; }
+label.inline { display: flex; align-items: center; gap: 6px; margin: 0 12px 0 0; }
+label.inline input { width: auto; margin: 0; }
+
+#urgent-banner {
+  background: #d10000;
+  color: #fff;
+  font-size: 22px;
+  font-weight: bold;
+  padding: 16px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  animation: flash 0.8s infinite;
+}
+@keyframes flash { 50% { background: #7a0000; } }
