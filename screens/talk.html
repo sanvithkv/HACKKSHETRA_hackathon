@@ -7,18 +7,14 @@
   <title>EyeTalk - Talk</title>
   <link rel="stylesheet" href="../css/shared.css" />
   <style>
+    [hidden] { display: none !important; }
     .screen { padding: 16px; gap: 16px; }
-    h2 { text-align: center; font-size: 36px; }
+    h2 { text-align: center; font-size: 36px; overflow-wrap: anywhere; }
+    #listen { flex: 1; font-size: 56px; }
     .grid { grid-auto-rows: minmax(100px, 1fr); gap: 16px; }
-    .screen button { background: var(--tile); color: var(--text); border: 4px solid var(--edge);
-      border-radius: 20px; font: inherit; font-weight: 700; font-size: 32px; padding: 12px; cursor: pointer; }
-    #samples { display: contents; }
-    /* keep the answers as a grid, even when the script sets display: block */
+    .grid .tile { font-size: 32px; }
+    .wide { grid-column: 1 / -1; }
 
-    #answers:not([style*="none"]) { display: grid !important; }
-    #answers:empty { display: none !important; }
-    /* while confirming, show only Yes and No */
-    .screen:has(#confirm[style*="block"]) .asking { display: none; }
     #confirm h2 { margin-bottom: 16px; }
     #confirm .grid { min-height: 220px; }
   </style>
@@ -26,96 +22,113 @@
 <body>
   <main class="screen">
     <h1>Talk</h1>
-    <h2>Nurse asked: <span id="question">(pick a question)</span></h2>
+    <h2 id="question"></h2>
 
-    <div class="grid asking">
-      <button class="selectable" onclick="listen()">🎤 Listen to nurse</button>
-      <div id="samples">
+    <button class="tile selectable" id="listen" onclick="listen()">🎤 Listen to nurse</button>
 
-        <button class="selectable" onclick="ask('Are you hungry?')">Are you hungry?</button>
-        <button class="selectable" onclick="ask('Do you want to sleep?')">Do you want to sleep?</button>
-        <button class="selectable" onclick="ask('Shall I call your family?')">Shall I call your family?</button>
-      </div>
-    </div>
+    <div id="answers" class="grid" hidden></div>
 
-    <div id="answers" class="grid"></div>
-
-    <div id="confirm" style="display: none">
+    <div id="confirm" hidden>
       <h2>Say this: "<span id="chosen"></span>"?</h2>
       <div class="grid">
-        <button class="selectable" onclick="confirmSay(true)">✅ Yes, say it</button>
-        <button class="selectable" onclick="confirmSay(false)">❌ No, go back</button>
+
+        <button class="tile selectable" onclick="confirmSay(true)">✅ Yes, say it</button>
+        <button class="tile selectable" onclick="confirmSay(false)">❌ No, go back</button>
       </div>
     </div>
   </main>
-
 
   <script src="../js/store.js"></script>
   <script src="../js/speech.js"></script>
   <script src="../js/ai.js"></script>
   <script>
-    async function ask(q) {
-      document.getElementById("question").textContent = q;
-      const box = document.getElementById("answers");
-      box.innerHTML = "Thinking...";
-      const options = await getAnswerOptions(q);
-      box.innerHTML = "";
-      options.forEach((text) => {
-        const btn = document.createElement("button");
-        btn.className = "selectable";
-        btn.textContent = text;
-        btn.onclick = () => choose(text);
+    const $ = (id) => document.getElementById(id);
+    let currentQuestion = "", chosenText = "";
 
-        box.appendChild(btn);
-      });
+    // Show only one part of the screen at a time
+    function view(name) {
+      $("listen").hidden = name !== "idle";
+
+      $("answers").hidden = name !== "answers";
+      $("confirm").hidden = name !== "confirm";
     }
 
     function listen() {
       const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!Speech) {
-        alert("Mic not supported here. Use Chrome, or tap a sample question.");
+        $("question").textContent = "No microphone support here. Use Chrome.";
         return;
       }
       const rec = new Speech();
       rec.lang = "en-IN";
-      document.getElementById("question").textContent = "Listening...";
-      rec.onresult = (event) => ask(event.results[0][0].transcript);
-      rec.onerror = () => {
-        document.getElementById("question").textContent = "Didn't catch that. Tap a sample question.";
+      let heard = false;
 
+      $("question").textContent = "Listening...";
+      view("idle");
+
+
+      rec.onresult = (event) => {
+        heard = true;
+        ask(event.results[0][0].transcript);
+      };
+      rec.onerror = () => {
+        heard = true;
+        $("question").textContent = "Didn't catch that. Tap Listen again.";
+      };
+      rec.onend = () => {
+        if (!heard) $("question").textContent = "Didn't hear anything. Tap Listen again.";
       };
       rec.start();
     }
 
-    // Confirm before speaking. The AI never decides for the patient.
-    let chosenText = "";
+    async function ask(q) {
 
-    function choose(text) {
-      chosenText = text;
-      document.getElementById("chosen").textContent = text;
-      document.getElementById("answers").style.display = "none";
-      document.getElementById("confirm").style.display = "block";
+      currentQuestion = q;
+      $("question").textContent = "Nurse asked: " + q;
+      const box = $("answers");
+      box.innerHTML = "Thinking...";
+      view("answers");
+
+      const options = (await getAnswerOptions(q)).slice(0, 4);
+      if (options.length < 4) options.push("Something else");   // always 4 answers
+
+      box.innerHTML = "";
+      options.forEach((text) => {
+        const btn = document.createElement("button");
+        btn.className = "tile selectable";
+        btn.textContent = text;
+        btn.onclick = () => choose(text);
+        box.appendChild(btn);
+
+      });
+
+      const again = document.createElement("button");
+      again.className = "tile selectable wide";
+      again.textContent = "🎤 Ask again";
+      again.onclick = listen;
+      box.appendChild(again);
     }
 
-    function confirmSay(yes) {
-      document.getElementById("confirm").style.display = "none";
+    // Confirm before speaking. The AI never decides for the patient.
+    function choose(text) {
+      chosenText = text;
+      $("chosen").textContent = text;
+      view("confirm");
+    }
 
-      document.getElementById("answers").style.display = "block";
-      if (!yes) return;
+
+    function confirmSay(yes) {
+      if (!yes) return view("answers");
       say(chosenText);
-      if (window.EyeTalkStore) {
-        EyeTalkStore.addEvent({ type: "talk", text: chosenText, urgent: false });
-      }
+      EyeTalkStore.addEvent({ type: "talk", text: chosenText, urgent: false,
+        extra: { question: currentQuestion } });
+      $("question").textContent = 'Said: "' + chosenText + '"';
+      view("idle");
     }
 
     function say(text) {
-      if (window.EyeTalkSpeech) {
-        EyeTalkSpeech.speak(text, "en-IN");
-      } else {
-        speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-      }
+      EyeTalkSpeech.speak(text, "en-IN");
     }
   </script>
-
 </body>
 </html>
