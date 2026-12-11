@@ -7,25 +7,47 @@
     <title>EyeTalk dev test</title>
     <style>
       body { font-family: Arial, sans-serif; padding: 20px; }
-      button { font-size: 16px; margin: 4px; padding: 8px 12px; cursor: pointer; }
-      pre { background: #eee; padding: 10px; max-height: 420px; overflow: auto; }
+      button, select, input { font-size: 16px; margin: 4px; padding: 8px 12px; }
+      button { cursor: pointer; }
+      input { width: 320px; }
+      pre { background: #eee; padding: 10px; max-height: 300px; overflow: auto; }
+      h2 { margin-top: 28px; }
     </style>
   </head>
   <body>
     <h1>EyeTalk dev test page</h1>
 
+    <h2>Store</h2>
     <button id="btnNeed">Add NEED event (water)</button>
     <button id="btnPain">Add PAIN event (chest, level 8, urgent)</button>
     <button id="btnProfile">Save demo PROFILE</button>
     <button id="btnClear">Clear events</button>
-
     <pre id="out"></pre>
 
+    <h2>Speech</h2>
+    <div>
+      <input id="speakText" value="I need water" />
+      <select id="speakLang">
+        <option value="en">English (en)</option>
+        <option value="hi">Hindi (hi)</option>
+        <option value="kn">Kannada (kn)</option>
+        <option value="ml">Malayalam (ml)</option>
+      </select>
+      <button id="btnSpeak">Speak</button>
+      <button id="btnStop">Stop</button>
+    </div>
+    <div>
+      <button id="btnVoices">Check which languages have voices</button>
+    </div>
+    <pre id="speechOut">Speech results appear here.</pre>
+
     <script src="js/store.js"></script>
+    <script src="js/speech.js"></script>
     <script>
       var out = document.getElementById("out");
+      var speechOut = document.getElementById("speechOut");
 
-      // Shows everything currently saved.
+      // ---- store part ----
       function show(label) {
         var events = EyeTalkStore.getEvents();
         out.textContent =
@@ -72,12 +94,35 @@
         show("Cleared events");
       };
 
-      // This runs when ANOTHER tab changes the data.
       EyeTalkStore.onChange(function (change) {
         show("onChange fired (kind: " + change.kind + ")");
       });
 
       show("Page loaded");
+
+      // ---- speech part ----
+      document.getElementById("btnSpeak").onclick = function () {
+        var text = document.getElementById("speakText").value;
+        var lang = document.getElementById("speakLang").value;
+        speechOut.textContent = "Speaking...";
+        EyeTalkSpeech.speak(text, lang).then(function (result) {
+          speechOut.textContent = "Result:\n" + JSON.stringify(result, null, 2);
+        });
+      };
+
+      document.getElementById("btnStop").onclick = function () {
+        EyeTalkSpeech.stop();
+      };
+
+      document.getElementById("btnVoices").onclick = function () {
+        var langs = EyeTalkSpeech.getAvailableLanguages();
+        var all = EyeTalkSpeech.listVoices();
+        speechOut.textContent =
+          "Languages with a voice on this laptop:\n" +
+          JSON.stringify(langs, null, 2) +
+          "\n\nAll voices (" + all.length + "):\n" +
+          all.map(function (v) { return v.lang + "  -  " + v.name; }).join("\n");
+      };
     </script>
   </body>
 </html>
