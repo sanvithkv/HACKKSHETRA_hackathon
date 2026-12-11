@@ -20,11 +20,14 @@
 //             "eyetalk:focus"       detail {index, total, text}
 //             "eyetalk:clicked"     detail {text}
 //
-// LOOK MODE (press G): the highlight no longer moves by itself.
-//   "eyetalk:look" {dir:"right"} = next item, {dir:"left"} = previous item.
-//   "up"/"down" move too. Arrow keys do the same (for testing).
-//   Press V to switch between four-way and left/right only.
-//   A blink or Space still selects.
+// ARROW MODE (on automatically when the camera works; press G to switch)
+//   The highlight does not move by itself. eyes.js sends "eyetalk:select" with the
+//   gaze zone the blink happened in:
+//     zone "left"   -> previous option          zone "right" -> next option
+//     zone "centre" -> click the highlighted option
+//     zone "up"     -> EMERGENCY (the Emergency button is the look-up target)
+//   The cycle is the screen's own options, then Back. Emergency is not in the cycle.
+//   Keyboard test: Left / Right arrow keys step, Space selects.
 //
 // PUBLIC FUNCTIONS (global object: EyeTalkNav)
 //   init({frame, shellSelector, scanMs})  frame = iframe element or its id (optional)
@@ -69,7 +72,6 @@
   var paused = false;
   var manual = false; // true = look mode (eyes move the highlight)
   var scanMs = DEFAULT_SCAN_MS;
-  var fourWay = true; // false = left/right only (previous / next)
 
   // keyboard state
   var keyDownAt = 0;
@@ -131,7 +133,10 @@
       list = list.concat(toArray(document.querySelectorAll(".selectable")));
     }
     list = list.concat(toArray(document.querySelectorAll(shellSelector)));
-    return list.filter(isVisible);
+    return list.filter(function (el) {
+      if (manual && el.id === "btnEmergency") return false; // arrow mode: reached by looking up
+      return isVisible(el);
+    });
   }
 
   // ---- highlighting and scanning -------------------------------------------
@@ -186,68 +191,24 @@
     }, delay === undefined ? 600 : delay);
   }
 
-  // Centre of an item on the shell page (iframe items need the iframe's offset).
-  function centreOf(el) {
-    var r = el.getBoundingClientRect();
-    var x = r.left + r.width / 2;
-    var y = r.top + r.height / 2;
-    if (frame && el.ownerDocument !== document) {
-      var f = frame.getBoundingClientRect();
-      x += f.left;
-      y += f.top;
-    }
-    return { x: x, y: y };
-  }
-
-  // The closest item in that direction, or -1.
-  function nearest(dir) {
-    var from = centreOf(items[index]);
-    var found = -1;
-    var foundCost = Infinity;
-    items.forEach(function (el, i) {
-      if (i === index) return;
-      var to = centreOf(el);
-      var dx = to.x - from.x;
-      var dy = to.y - from.y;
-      var along = dir === "right" ? dx : dir === "left" ? -dx : dir === "down" ? dy : -dy;
-      var across = dir === "left" || dir === "right" ? Math.abs(dy) : Math.abs(dx);
-      if (along <= 10) return;
-      var cost = along + 2 * across;
-      if (cost < foundCost) {
-        found = i;
-        foundCost = cost;
-      }
-    });
-    return found;
-  }
-
-  // Look mode: move the highlight.
-  function move(dir) {
+  // Arrow mode: step to the next (+1) or previous (-1) option, wrapping around.
+  function step(by) {
     if (!running || paused || !manual) return;
-    var vertical = dir === "up" || dir === "down";
-    if (vertical && !fourWay) return;
     if (!items.length) items = collectItems();
     if (!items.length) return;
-    if (index < 0) return setFocus(0);
-
-    var next = fourWay ? nearest(dir) : -1;
-    if (next < 0) {
-      if (vertical) return; // nothing above / below: stay
-      // nothing beside: go to previous / next, so every button stays reachable
-      next = (index + (dir === "right" ? 1 : -1) + items.length) % items.length;
-    }
-    setFocus(next);
+    if (index < 0 || !items[index]) return setFocus(by > 0 ? 0 : items.length - 1);
+    setFocus((index + by + items.length) % items.length);
   }
 
   function setManual(on) {
     manual = !!on;
     if (!running || paused) return;
     clearTimeout(timer);
-    if (index < 0) {
-      items = collectItems();
-      advance();
-    }
-    scheduleNext(); // does nothing in look mode
+    clearFocus();
+    items = collectItems(); // Emergency is left out in arrow mode
+    index = -1;
+    if (items.length) setFocus(0);
+    scheduleNext(); // does nothing in arrow mode
   }
 
   // Re-read the list when the screen changes (a button appears or disappears).
@@ -343,13 +304,9 @@
       setManual(!manual);
       return;
     }
-    if ((e.key === "v" || e.key === "V") && !e.repeat && !isTyping(e.target)) {
-      fourWay = !fourWay;
-      return;
-    }
-    if (manual && /^Arrow/.test(e.key) && !isTyping(e.target)) {
+    if (manual && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !isTyping(e.target)) {
       e.preventDefault();
-      if (!e.repeat) move(e.key.slice(5).toLowerCase());
+      if (!e.repeat) step(e.key === "ArrowRight" ? 1 : -1);
       return;
     }
     if (!isSpace(e) || isTyping(e.target)) return;
@@ -394,6 +351,16 @@
     doc.addEventListener("keyup", onKeyUp, true);
   }
 
+  // A blink (or Space). In arrow mode the gaze zone decides what it means.
+  function onSelect(e) {
+    if (!running || paused) return;
+    var zone = manual && e.detail ? e.detail.zone : null;
+    if (zone === "left") step(-1);
+    else if (zone === "right") step(1);
+    else if (zone === "up") fire("eyetalk:emergency", { source: "look-up" });
+    else selectCurrent();
+  }
+
   // ---- public functions ----------------------------------------------------
 
   function init(options) {
@@ -412,12 +379,7 @@
 
     injectStyle(document);
     attachKeys(document);
-    window.addEventListener("eyetalk:select", function () {
-      selectCurrent();
-    });
-    window.addEventListener("eyetalk:look", function (e) {
-      move(e.detail.dir);
-    });
+    window.addEventListener("eyetalk:select", onSelect);
     window.addEventListener("blur", resetKey);
 
     running = true;

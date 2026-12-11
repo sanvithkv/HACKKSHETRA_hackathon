@@ -49,15 +49,15 @@
       grid.innerHTML = '';
       grid.className = 'grid cols-5';
 
-      for (let level = 10; level >= 1; level--) {
+      for (let level = 5; level >= 1; level--) {
         const button = addButton(level, function () { send(region, level); });
-        button.style.background = 'hsl(' + (120 - (level - 1) * 13.3) + ', 70%, 28%)';
+        button.style.background = 'hsl(' + (120 - (level - 1) * 30) + ', 70%, 28%)';
       }
     }
 
     function send(region, level) {
-      const text = 'Pain in my ' + region.toLowerCase() + ', level ' + level + ' out of 10.';
-      EyeTalkStore.addEvent({ type: 'pain', text: text, urgent: level >= 8,
+      const text = 'Pain in my ' + region.toLowerCase() + ', level ' + level + ' out of 5.';
+      EyeTalkStore.addEvent({ type: 'pain', text: text, urgent: level >= 4,
         extra: { region: region, level: level } });
       EyeTalkSpeech.speak(text, 'en');
 
