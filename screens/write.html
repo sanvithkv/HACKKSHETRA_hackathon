@@ -1,13 +1,131 @@
-<!DOCTYPE html>
+<<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- OWNER: Ishani | Work: Write -->
-  <title>EyeTalk - screens/write.html</title>
-</head>
-<body>
-  <h1>screens/write.html</h1>
-  <p>Placeholder file. Owner: Ishani</p>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <!-- OWNER: Ishani | Write module -->
+
+    <title>EyeTalk - screens/write.html</title>
+  </head>
+  <body>
+    <h1>Write</h1>
+
+    <!-- Part 1: what kind of writing -->
+
+    <div id="step-type">
+      <h2>What do you want to write?</h2>
+
+      <button class="selectable" onclick="pickType('blog')">Blog</button>
+
+      <button class="selectable" onclick="pickType('caption')">Caption</button>
+
+      <button class="selectable" onclick="pickType('report')">Report</button>
+    </div>
+
+    <!-- Part 2: about what -->
+
+    <div id="step-topic" style="display: none">
+      <h2>About what?</h2>
+
+      <button class="selectable" onclick="pickTopic('my recovery')">
+        My recovery
+      </button>
+
+      <button class="selectable" onclick="pickTopic('my project')">
+        My project
+      </button>
+
+      <button class="selectable" onclick="pickTopic('my family')">
+        My family
+      </button>
+
+      <button class="selectable" onclick="pickTopic('gratitude')">
+        Gratitude
+      </button>
+    </div>
+
+    <!-- Part 3: the draft and tweak buttons -->
+
+    <div id="step-draft" style="display: none">
+      <pre id="text" style="white-space: pre-wrap; font-size: 20px"></pre>
+
+      <button class="selectable" onclick="tweak('shorter')">Shorter</button>
+
+      <button class="selectable" onclick="tweak('longer')">Longer</button>
+
+      <button class="selectable" onclick="tweak('more formal')">
+        More formal
+      </button>
+
+      <button class="selectable" onclick="copyText()">Copy</button>
+
+      <button class="selectable" onclick="downloadText()">Download</button>
+
+      <button class="selectable" onclick="show('step-type')">
+        Start again
+      </button>
+    </div>
+
+    <script src="../js/ai.js"></script>
+
+    <script>
+      let type = "",
+        topic = "",
+        current = "";
+
+      function show(id) {
+        ["step-type", "step-topic", "step-draft"].forEach(
+          (s) =>
+            (document.getElementById(s).style.display =
+              s === id ? "block" : "none"),
+        );
+      }
+
+      function pickType(t) {
+        type = t;
+
+        show("step-topic");
+      }
+
+      async function pickTopic(t) {
+        topic = t;
+
+        show("step-draft");
+
+        document.getElementById("text").textContent = "Writing...";
+
+        current = await draftContent(type, topic);
+
+        document.getElementById("text").textContent = current;
+      }
+
+      async function tweak(how) {
+        document.getElementById("text").textContent = "Rewriting...";
+
+        current = await draftContent(type, topic, how, current);
+
+        document.getElementById("text").textContent = current;
+      }
+
+      function copyText() {
+        navigator.clipboard.writeText(current);
+
+        alert("Copied!");
+      }
+
+      function downloadText() {
+        const blob = new Blob([current], { type: "text/plain" });
+
+        const link = document.createElement("a");
+
+        link.href = URL.createObjectURL(blob);
+
+        link.download = type + ".txt";
+
+        link.click();
+      }
+    </script>
+  </body>
 </html>

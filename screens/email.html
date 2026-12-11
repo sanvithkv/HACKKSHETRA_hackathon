@@ -1,13 +1,127 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- OWNER: Ishani | Work: Email -->
-  <title>EyeTalk - screens/email.html</title>
-</head>
-<body>
-  <h1>screens/email.html</h1>
-  <p>Placeholder file. Owner: Ishani</p>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <!-- OWNER: Ishani | Email module -->
+
+    <title>EyeTalk - screens/email.html</title>
+  </head>
+  <body>
+    <h1>Email</h1>
+
+    <!-- Part 1: pick a topic -->
+
+    <div id="step-topic">
+      <h2>What is the email about?</h2>
+
+      <button class="selectable" onclick="pickTopic('leave')">Leave</button>
+
+      <button class="selectable" onclick="pickTopic('meeting')">Meeting</button>
+
+      <button class="selectable" onclick="pickTopic('thanks')">Thanks</button>
+
+      <button class="selectable" onclick="pickTopic('report')">Report</button>
+
+      <button class="selectable" onclick="pickTopic('reschedule')">
+        Reschedule
+      </button>
+    </div>
+
+    <!-- Part 2: pick who it goes to -->
+
+    <div id="step-to" style="display: none">
+      <h2>Who is it for?</h2>
+
+      <button
+        class="selectable"
+        onclick="pickTo('Manager', 'manager@example.com')"
+      >
+        Manager
+      </button>
+
+      <button class="selectable" onclick="pickTo('Team', 'team@example.com')">
+        Team
+      </button>
+
+      <button
+        class="selectable"
+        onclick="pickTo('Family', 'family@example.com')"
+      >
+        Family
+      </button>
+    </div>
+
+    <!-- Part 3: show the draft -->
+
+    <div id="step-draft" style="display: none">
+      <h2 id="subject"></h2>
+
+      <pre id="body" style="white-space: pre-wrap; font-size: 20px"></pre>
+
+      <button class="selectable" onclick="openGmail()">Open in Gmail</button>
+
+      <button class="selectable" onclick="restart()">Start again</button>
+    </div>
+
+    <script src="../js/ai.js"></script>
+
+    <script>
+      let topic = "",
+        toName = "",
+        toEmail = "",
+        draft = null;
+
+      function show(id) {
+        ["step-topic", "step-to", "step-draft"].forEach(
+          (s) =>
+            (document.getElementById(s).style.display =
+              s === id ? "block" : "none"),
+        );
+      }
+
+      function pickTopic(t) {
+        topic = t;
+
+        show("step-to");
+      }
+
+      async function pickTo(name, email) {
+        toName = name;
+
+        toEmail = email;
+
+        show("step-draft");
+
+        document.getElementById("subject").textContent = "Writing...";
+
+        document.getElementById("body").textContent = "";
+
+        draft = await draftEmail(topic, toName);
+
+        document.getElementById("subject").textContent = draft.subject;
+
+        document.getElementById("body").textContent = draft.body;
+      }
+
+      function openGmail() {
+        const url =
+          "https://mail.google.com/mail/?view=cm&fs=1" +
+          "&to=" +
+          encodeURIComponent(toEmail) +
+          "&su=" +
+          encodeURIComponent(draft.subject) +
+          "&body=" +
+          encodeURIComponent(draft.body);
+
+        window.open(url, "_blank");
+      }
+
+      function restart() {
+        show("step-topic");
+      }
+    </script>
+  </body>
 </html>
