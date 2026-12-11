@@ -74,3 +74,28 @@ async function draftEmail(topic, toName) {
     return fallback;
   }
 }
+// Writes a blog, caption or report. tweak = "", "shorter", "longer" or "formal".
+async function draftContent(type, topic, tweak = "", previous = "") {
+  const FALLBACK = {
+    blog:
+      "Today I want to share a few thoughts about " +
+      topic +
+      ". It has been on my mind, and I hope this helps others too.",
+    caption: "Feeling grateful today. #" + topic.replace(/\s+/g, ""),
+    report:
+      "Report on " +
+      topic +
+      ":\n1. Current status: in progress.\n2. Next steps: to be confirmed.\n3. Issues: none so far.",
+  };
+
+  let prompt =
+    "Write a short " + type + " about " + topic + ". Return only the text.";
+  if (tweak && previous) {
+    prompt =
+      "Rewrite this to be " + tweak + ". Return only the text.\n\n" + previous;
+  }
+
+  const result = await askAI(prompt);
+  if (result.ok) return result.text;
+  return previous || FALLBACK[type] || "";
+}
