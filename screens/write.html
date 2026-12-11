@@ -7,6 +7,7 @@
   <title>EyeTalk - Write</title>
   <link rel="stylesheet" href="../css/shared.css" />
   <style>
+    .tile small { font-size: 22px; color: var(--focus); }
     .screen { padding: 16px; gap: 16px; }
     h2 { text-align: center; font-size: 32px; margin-bottom: 16px; }
     .grid { grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(100px, 1fr); gap: 16px; }
@@ -28,7 +29,18 @@
         <button class="tile selectable" onclick="pickType('report')">Report</button>
       </div>
     </div>
+<div id="step-mode" style="display: none">
+  <h2>How do you want to write it?</h2>
+  <div class="grid">
+    <button class="tile selectable" onclick="show('step-topic')">✨ Generate it for me</button>
+    <button class="tile selectable" onclick="writeMyself()">⌨️ Write it myself</button>
+  </div>
+</div>
 
+<div id="step-write" style="display: none">
+  <h2 id="typing"></h2>
+  <div class="grid" id="keys"></div>
+</div>
     <div id="step-topic" style="display: none">
       <h2>About what?</h2>
 
@@ -49,73 +61,106 @@
         <button class="tile selectable" onclick="copyText()">Copy</button>
         <button class="tile selectable" onclick="downloadText()">Download</button>
 
-        <button class="tile selectable" onclick="show('step-type')">Start again</button>
+        <button class="tile selectable" id="keep" onclick="writeMyself()">✏️ Keep writing</button>
+        <button class="tile selectable" onclick="startAgain()">Start again</button>
       </div>
     </div>
   </main>
-
-  <script src="../js/store.js"></script>
+   <script src="../js/store.js"></script>
+  <script src="../js/keyboard.js"></script>
   <script src="../js/ai.js"></script>
   <script>
-    let type = "", topic = "", current = "";
+    let type = "", topic = "", current = "", own = false;
 
-    function show(id) {
-      ["step-type", "step-topic", "step-draft"].forEach(
-        (s) => (document.getElementById(s).style.display = s === id ? "block" : "none"),
-      );
-      status("Write");
-    }
+function show(id) {
+  ["step-type", "step-mode", "step-topic", "step-write", "step-draft"].forEach(
+    (s) => (document.getElementById(s).style.display = s === id ? "block" : "none"),
+  );
+  status("Write");
+}
 
+function status(message) {
+  document.getElementById("heading").textContent = message;
+}
 
-    // Messages go in the heading, so there are no pop-ups to close
-    function status(message) {
-      document.getElementById("heading").textContent = message;
-    }
+// AI rewrite buttons are hidden for the patient's own writing
+function setButtons() {
+  document.querySelectorAll('[onclick^="tweak"]').forEach((b) => (b.style.display = own ? "none" : ""));
 
-    function pickType(t) {
-      type = t;
-      show("step-topic");
-    }
+  document.getElementById("keep").style.display = own ? "" : "none";
+}
 
-    // Hide the buttons while the AI is working
-    async function write(waiting, how) {
-      const box = document.getElementById("text");
-      const buttons = document.getElementById("draft-buttons");
-      buttons.style.display = "none";
+function pickType(t) {
+  type = t;
+  show("step-mode");
+}
 
-      box.textContent = waiting;
-      current = await draftContent(type, topic, how, current);
-      box.textContent = current;
-      buttons.style.display = "grid";
-    }
+function writeMyself() {
+  own = true;
+  topic = "";
+  show("step-write");
+  EyeKeyboard.open({
+    title: document.getElementById("typing"),
+    grid: document.getElementById("keys"),
+    key: "draft-" + type,
 
-    function pickTopic(t) {
-      topic = t;
-      current = "";
+    heading: "Start typing",
+    onDone: (text) => {
+      if (!text) return show("step-type");
+      current = text;
+      setButtons();
       show("step-draft");
-      write("Writing...");
-    }
+      document.getElementById("text").textContent = text;
+    },
+  });
+}
 
-    function tweak(how) {
-      write("Rewriting...", how);
-    }
+async function write(waiting, how) {
+  const box = document.getElementById("text");
+  const buttons = document.getElementById("draft-buttons");
+  buttons.style.display = "none";
+  box.textContent = waiting;
 
+  current = await draftContent(type, topic, how, current);
+  box.textContent = current;
+  buttons.style.display = "grid";
+}
 
-    function copyText() {
-      window.focus();
-      navigator.clipboard.writeText(current)
-        .then(() => status("Copied!"))
-        .catch(() => status("Copy failed, try Download"));
-    }
+function pickTopic(t) {
+  own = false;
+  topic = t;
+  current = "";
+  setButtons();
+  show("step-draft");
+  write("Writing...");
+}
 
-    function downloadText() {
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([current], { type: "text/plain" }));
-      link.download = type + ".txt";
-      link.click();
-      status("Saved to Downloads");
-      EyeTalkStore.addEvent({ type: "work", text: "Saved a " + type + " about " + topic });
-    }
+function tweak(how) {
+  write("Rewriting...", how);
+
+}
+
+function startAgain() {
+  if (own) EyeTalkStore.setSetting("draft-" + type, "");
+  show("step-type");
+}
+
+function copyText() {
+  window.focus();
+  navigator.clipboard.writeText(current)
+    .then(() => status("Copied!"))
+    .catch(() => status("Copy failed, try Download"));
+}
+
+function downloadText() {
+  const link = document.createElement("a");
+
+  link.href = URL.createObjectURL(new Blob([current], { type: "text/plain" }));
+  link.download = type + ".txt";
+  link.click();
+  status("Saved to Downloads");
+  EyeTalkStore.addEvent({ type: "work", text: "Saved a " + type });
+}
 
   </script>
 </body>
