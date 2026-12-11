@@ -1,30 +1,32 @@
+<!-- EyeTalk - screens/home.html
+     Owner: Amogha. The 4 main tiles shown inside patient.html. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- OWNER: Amogha | Patient home: 4 big tiles -->
-  <title>EyeTalk - screens/home.html</title>
-</head>
-<body>
-  <h1>screens/home.html</h1>
-  <p>Placeholder file. Owner: Amogha</p>
-</body>
-</html>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
+  <title>EyeTalk Home</title>
   <link rel="stylesheet" href="../css/shared.css">
 </head>
 <body>
   <main class="screen">
     <h1>How can I help?</h1>
+
+    <!-- Order matters: tiles are scanned from first to last -->
     <div class="grid dots">
-      <button class="tile selectable scan-focus"><span class="icon">💧</span>I need something</button>
-      <button class="tile selectable"><span class="icon">🤕</span>I'm in pain</button>
-      <button class="tile selectable"><span class="icon">💬</span>Talk</button>
-      <button class="tile selectable"><span class="icon">💼</span>Work</button>
+
+      <button class="tile selectable" onclick="location.href='need.html'">
+        <span class="icon">💧</span>I need something
+      </button>
+      <button class="tile selectable" onclick="location.href='pain.html'">
+        <span class="icon">🤕</span>I'm in pain
+      </button>
+      <button class="tile selectable" onclick="location.href='talk.html'">
+        <span class="icon">💬</span>Talk
+      </button>
+      <button class="tile selectable" onclick="location.href='work.html'">
+        <span class="icon">💼</span>Work
+      </button>
     </div>
   </main>
 </body>

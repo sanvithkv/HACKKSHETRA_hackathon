@@ -1,13 +1,60 @@
+<!-- EyeTalk - screens/need.html | Owner: Amogha -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- OWNER: Amogha | I need something (+ custom request) -->
-  <title>EyeTalk - screens/need.html</title>
+  <title>EyeTalk - I need something</title>
+  <link rel="stylesheet" href="../css/shared.css">
+  <style>
+    .grid.needs { grid-template-columns: repeat(4, 1fr); }
+    @media (max-width: 700px) { .grid.needs { grid-template-columns: repeat(2, 1fr); } }
+  </style>
 </head>
 <body>
-  <h1>screens/need.html</h1>
-  <p>Placeholder file. Owner: Amogha</p>
+  <main class="screen">
+    <h1>What do you need?</h1>
+
+    <div class="grid needs" id="grid"></div>
+    <div class="message" id="message" hidden></div>
+  </main>
+
+  <script src="../js/store.js"></script>
+  <script src="../js/speech.js"></script>
+  <script src="../js/phrases.js"></script>
+  <script>
+    const grid = document.getElementById('grid');
+    const message = document.getElementById('message');
+
+    // Make one button for each need in Shamitha's list
+    EyeTalkPhrases.needs.forEach(function (need) {
+      const button = document.createElement('button');
+      button.className = 'tile selectable';
+      button.innerHTML = '<span class="icon">' + need.icon + '</span>' + need.en;
+
+      button.onclick = function () { send(need); };
+      grid.appendChild(button);
+    });
+
+    function send(need) {
+      const profile = EyeTalkStore.getProfile();
+      let lang = (profile && profile.language) || 'en';
+      // Not translated yet? Then speak it with the English voice
+      if (need.say[lang] === need.say.en) lang = 'en';
+
+      // Save for the nurse (in English), then speak
+      EyeTalkStore.addEvent({ type: 'need', text: need.say.en, extra: { id: need.id } });
+      EyeTalkSpeech.speak(need.say[lang], lang);
+
+      // Remove the buttons so the same request isn't sent twice
+      grid.innerHTML = '';
+
+      grid.hidden = true;
+      message.textContent = 'Sent to caregiver: ' + need.say[lang];
+      message.hidden = false;
+
+      setTimeout(function () { location.href = 'home.html'; }, 3000);
+    }
+  </script>
 </body>
 </html>

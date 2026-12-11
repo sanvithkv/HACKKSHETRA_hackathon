@@ -1,13 +1,30 @@
+<!-- EyeTalk - screens/work.html | Owner: Amogha -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- OWNER: Amogha | Work menu: 4 tiles -->
-  <title>EyeTalk - screens/work.html</title>
+  <title>EyeTalk - Work</title>
+  <link rel="stylesheet" href="../css/shared.css">
 </head>
 <body>
-  <h1>screens/work.html</h1>
-  <p>Placeholder file. Owner: Amogha</p>
+  <main class="screen">
+    <h1>What would you like to do?</h1>
+    <div class="grid dots">
+      <button class="tile selectable" onclick="location.href='email.html'">
+        <span class="icon">✉️</span>Email
+      </button>
+
+      <button class="tile selectable" onclick="location.href='sheet.html'">
+        <span class="icon">📊</span>Spreadsheet
+      </button>
+      <button class="tile selectable" onclick="location.href='research.html'">
+        <span class="icon">🔍</span>Research
+      </button>
+      <button class="tile selectable" onclick="location.href='write.html'">
+        <span class="icon">📝</span>Write
+      </button>
+    </div>
+  </main>
 </body>
 </html>
