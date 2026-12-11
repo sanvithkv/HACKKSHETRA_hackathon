@@ -10,11 +10,13 @@
     .screen { padding: 16px; gap: 16px; }
     h2 { text-align: center; font-size: 32px; margin-bottom: 16px; }
     .grid { grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(110px, 1fr); gap: 16px; }
+    #keys { grid-template-columns: repeat(4, 1fr); }
     .tile { font-size: 32px; }
-    #summary { font-size: 24px; background: var(--tile); border-radius: 16px; padding: 16px;
-      margin-bottom: 16px; max-height: 45vh; overflow: auto; }
-  </style>
+    .tile small { font-size: 22px; color: var(--focus); }
+    #summary { white-space: pre-wrap; font-size: 24px; background: var(--tile); border-radius: 16px;
 
+      padding: 16px; margin-bottom: 16px; max-height: 45vh; overflow: auto; }
+  </style>
 </head>
 <body>
   <main class="screen">
@@ -28,9 +30,15 @@
         <button class="tile selectable" onclick="lookUp('Cricket')">Cricket</button>
         <button class="tile selectable" onclick="lookUp('India')">India</button>
         <button class="tile selectable" onclick="lookUp('Music')">Music</button>
+        <button class="tile selectable" onclick="ownTopic()">⌨️ My own topic</button>
+
       </div>
     </div>
 
+    <div id="step-ask" style="display: none">
+      <h2 id="typing"></h2>
+      <div class="grid" id="keys"></div>
+    </div>
 
     <div id="step-result" style="display: none">
       <h2 id="title"></h2>
@@ -40,52 +48,87 @@
         <button class="tile selectable" onclick="restart()">Another topic</button>
       </div>
     </div>
+
   </main>
 
+  <script src="../js/store.js"></script>
   <script src="../js/speech.js"></script>
+  <script src="../js/keyboard.js"></script>
   <script src="../js/ai.js"></script>
   <script>
     let currentText = "";
 
-    async function lookUp(topic) {
+    function show(id) {
+      ["step-topic", "step-ask", "step-result"].forEach(
+        (s) => (document.getElementById(s).style.display = s === id ? "block" : "none"),
+      );
+    }
 
-      document.getElementById("step-topic").style.display = "none";
-      document.getElementById("step-result").style.display = "block";
+    function ownTopic() {
+
+      show("step-ask");
+      EyeTalkStore.setSetting("research-topic", "");   // start empty each time
+      EyeKeyboard.open({
+        title: document.getElementById("typing"),
+        grid: document.getElementById("keys"),
+        key: "research-topic",
+        heading: "Type your topic, then Done",
+        onDone: (text) => (text ? lookUp(text, true) : restart()),
+      });
+    }
+
+    // Wikipedia: finds the best matching article. No key needed.
+    async function wikipedia(topic) {
+      const url = "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*" +
+        "&generator=search&gsrlimit=1&prop=extracts&exintro=1&explaintext=1" +
+        "&gsrsearch=" + encodeURIComponent(topic);
+
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Wikipedia error " + res.status);
+      const data = await res.json();
+      const page = Object.values(data.query.pages)[0];
+      return page.title + ": " + page.extract;
+    }
+
+    async function lookUp(topic, useAI) {
+      show("step-result");
       document.getElementById("result-buttons").style.display = "none";
       document.getElementById("title").textContent = topic;
       document.getElementById("summary").textContent = "Searching...";
 
+      let source = "";
       try {
-        // Wikipedia's free summary API. No key needed.
-        const url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(topic);
-        const res = await fetch(url);
-        if (!res.ok) throw new Error("Wikipedia error " + res.status);
-        const data = await res.json();
-        currentText = data.extract;
+        const result = useAI
+
+          ? await askAI("Explain this in under 80 words, in plain text: " + topic,
+              { system: "Be simple and factual. Never give medical advice or diagnoses." })
+          : { ok: false };
+
+        if (result.ok && result.text) {
+          currentText = result.text;
+          source = "AI answer, may contain mistakes";
+        } else {
+          currentText = await wikipedia(topic);
+          source = "From Wikipedia";
+        }
       } catch (err) {
         console.warn(err);
         currentText = "Sorry, I could not find information right now.";
-
       }
 
+
+      document.getElementById("title").textContent = source ? topic + " (" + source + ")" : topic;
       document.getElementById("summary").textContent = currentText;
       document.getElementById("result-buttons").style.display = "grid";
     }
 
     function readAloud() {
-      if (window.EyeTalkSpeech) {
-        EyeTalkSpeech.speak(currentText, "en-IN");
-      } else {
-        speechSynthesis.cancel();
-        speechSynthesis.speak(new SpeechSynthesisUtterance(currentText));
-      }
+      EyeTalkSpeech.speak(currentText, "en-IN");
     }
 
     function restart() {
-
       speechSynthesis.cancel();
-      document.getElementById("step-result").style.display = "none";
-      document.getElementById("step-topic").style.display = "block";
+      show("step-topic");
     }
   </script>
 </body>
