@@ -1,6 +1,6 @@
 // js/emergency-alert.js - Ishani
 // When an emergency happens, sends a WhatsApp alert to the caregiver.
-// Listens for the "eyetalk:emergency" event (Contract 7), so emergency.js needs no change.
+// Watches the red emergency overlay in patient.html, so emergency.js needs no change.
 const ALERT_FALLBACK_PHONE = "+919539032584"; // used if the profile has no caregiver phone
 let lastAlertTime = 0; // stops repeat alerts within 60 seconds
 async function sendEmergencyAlert() {
@@ -36,5 +36,15 @@ async function sendEmergencyAlert() {
     console.log("WhatsApp alert failed", e);
   }
 }
-// Run automatically whenever anything raises an emergency
-window.addEventListener("eyetalk:emergency", sendEmergencyAlert);
+// Run automatically whenever the red emergency screen appears.
+// We watch the overlay instead of one event, so EVERY trigger works:
+// eye closure, Space held, button click, and dwell.
+const emergencyOverlay = document.getElementById("emergencyOverlay");
+if (emergencyOverlay) {
+  new MutationObserver(function () {
+    if (!emergencyOverlay.hidden) sendEmergencyAlert();
+  }).observe(emergencyOverlay, {
+    attributes: true,
+    attributeFilter: ["hidden"],
+  });
+}
