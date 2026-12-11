@@ -1,13 +1,168 @@
+<!-- EyeTalk - screens/sheet.html | Owner: Amogha -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- OWNER: Amogha | Work: Spreadsheet + Excel export -->
-  <title>EyeTalk - screens/sheet.html</title>
+  <title>EyeTalk - Spreadsheet</title>
+  <link rel="stylesheet" href="../css/shared.css">
+  <style>
+    .screen { padding: 12px; gap: 12px; }
+    h1 { font-size: 32px; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 24px; }
+    th, td { border: 2px solid var(--edge); height: 36px; text-align: center;
+      overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    th:first-child { width: 60px; }
+    td.current { background: var(--focus); color: #000; font-weight: 700; }
+
+    .grid { grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(90px, 1fr); gap: 16px; }
+    .tile { font-size: 32px; }
+  </style>
 </head>
 <body>
-  <h1>screens/sheet.html</h1>
-  <p>Placeholder file. Owner: Amogha</p>
+  <main class="screen">
+    <h1 id="title"></h1>
+    <table id="sheet"></table>
+    <div class="grid" id="grid"></div>
+  </main>
+
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="../js/store.js"></script>
+  <script>
+    const COLS = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const title = document.getElementById('title');
+
+    const table = document.getElementById('sheet');
+    const grid = document.getElementById('grid');
+
+    // Load the saved sheet, or start with 6 empty rows
+    const data = EyeTalkStore.getSetting('sheet', null) ||
+      Array.from({ length: 6 }, function () { return ['', '', '', '', '', '']; });
+    let col = null, row = null;   // the chosen cell
+
+    function drawTable() {
+      table.innerHTML = '';
+      const head = table.insertRow();
+      [''].concat(COLS).forEach(function (name) {
+        head.appendChild(document.createElement('th')).textContent = name;
+      });
+      data.forEach(function (values, r) {
+        const line = table.insertRow();
+
+        line.appendChild(document.createElement('th')).textContent = r + 1;
+        values.forEach(function (value, c) {
+          const cell = line.insertCell();
+          cell.textContent = value;
+          if (r === row && c === col) cell.className = 'current';
+        });
+      });
+    }
+
+    // Show a heading and up to 8 [label, action] buttons
+    function show(heading, items) {
+      title.textContent = heading;
+      drawTable();
+      grid.innerHTML = '';
+      items.forEach(function (item) {
+        const button = document.createElement('button');
+
+        button.className = 'tile selectable';
+        button.textContent = item[0];
+        button.onclick = item[1];
+        grid.appendChild(button);
+      });
+    }
+
+    function menu() {
+      col = row = null;
+      show('Spreadsheet', [['Edit a cell', pickColumn], ['Export to Excel', exportSheet]]);
+    }
+
+    function pickColumn() {
+      col = row = null;
+      const items = COLS.map(function (name, c) {
+        return [name, function () { col = c; pickRow(); }];
+
+      });
+      items.push(['⬅ Menu', menu]);
+      show('Pick a column', items);
+    }
+
+    function pickRow() {
+      const items = [1, 2, 3, 4, 5, 6].map(function (number) {
+        return [number, function () { row = number - 1; editCell(); }];
+      });
+      items.push(['⬅ Columns', pickColumn]);
+      show('Column ' + COLS[col] + ': pick a row', items);
+    }
+
+    function cellName() {
+      return COLS[col] + (row + 1) + ': ' + data[row][col];
+    }
+
+
+    function editCell() {
+      show(cellName(), [
+        ['A – F', function () { keys('ABCDEF'); }],
+        ['G – L', function () { keys('GHIJKL'); }],
+        ['M – R', function () { keys('MNOPQR'); }],
+        ['S – X', function () { keys('STUVWX'); }],
+        ['Y Z Space', function () { keys(['Y', 'Z', 'Space']); }],
+        ['Numbers', numbers],
+        ['Delete', function () { save(data[row][col].slice(0, -1)); }],
+        ['Done', menu]
+      ]);
+    }
+
+    function numbers() {
+      show(cellName(), [
+
+        ['0 – 4', function () { keys('01234'); }],
+        ['5 – 9 and .', function () { keys('56789.'); }],
+        ['⬅ Back', editCell]
+      ]);
+    }
+
+    // One button for each character in a group
+    function keys(group) {
+      const items = Array.from(group).map(function (key) {
+        return [key, function () {
+          let letter = key === 'Space' ? ' ' : key.toLowerCase();
+          if (data[row][col] === '') letter = letter.toUpperCase();  // capital first letter
+          save(data[row][col] + letter);
+        }];
+      });
+      items.push(['⬅ Back', editCell]);
+
+      show(cellName(), items);
+    }
+
+    function save(value) {
+      data[row][col] = value;
+      EyeTalkStore.setSetting('sheet', data);
+      editCell();
+    }
+
+    function exportSheet() {
+      if (!window.XLSX) {               // the library needs internet
+        title.textContent = 'Export needs internet';
+        return;
+      }
+      // Turn number-like text into real numbers so Excel can add them up
+      const rows = data.map(function (values) {
+
+        return values.map(function (v) {
+          return /^\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+        });
+      });
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), 'EyeTalk');
+      XLSX.writeFile(book, 'eyetalk-sheet.xlsx');
+      EyeTalkStore.addEvent({ type: 'work', text: 'Exported a spreadsheet' });
+      title.textContent = 'Saved to Downloads';
+    }
+
+    menu();
+  </script>
 </body>
 </html>
