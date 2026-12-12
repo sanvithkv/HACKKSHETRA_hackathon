@@ -307,10 +307,22 @@ The two outer columns are equal, so EMERGENCY stays exactly in the middle. */
         opacity: 0.85;
       }
 
-      /* Keep eyes.js's small camera panel out of the right arrow's way. */
+      /* Move eyes.js's small camera / calibrate panel to the LEFT side,
+         
+just past the left arrow, so the Netlify badge on the right never covers it. */
 
       div[style*="position: fixed"][style*="z-index: 900"] {
-        right: 140px !important;
+        right: auto !important;
+
+        top: auto !important;
+
+        left: 6px !important;
+
+        bottom: 6px !important;
+
+        transform: scale(0.5);
+
+        transform-origin: bottom left;
       }
 
       #startOverlay,
@@ -561,6 +573,8 @@ Back is the last stop in the cycle. In arrow mode Emergency is reached by lookin
     <script src="js/emergency.js"></script>
 
     <script src="js/eyes.js"></script>
+
+    <script src="js/rest-mode.js"></script>
 
     <script>
       (function () {

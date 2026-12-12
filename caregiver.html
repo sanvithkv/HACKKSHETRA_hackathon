@@ -219,9 +219,19 @@
     <script>
       // ---------- LOGIN (demo only, not real security) ----------
 
-      var DEMO_USER = "nurse";
+      // Demo nurse accounts (fake, not real security). Username : { password, full name }
 
-      var DEMO_PASS = "eyetalk123";
+      var NURSES = {
+        nurse: { pass: "eyetalk123", name: "Demo Nurse" },
+
+        shailaja: { pass: "shailaja123", name: "Nurse Shailaja" },
+
+        priya: { pass: "priya123", name: "Nurse Priya" },
+
+        joseph: { pass: "joseph123", name: "Nurse Joseph" },
+
+        anjali: { pass: "anjali123", name: "Nurse Anjali" },
+      };
 
       var loginScreen = document.getElementById("login-screen");
 
@@ -230,22 +240,36 @@
       var errorBox = document.getElementById("login-error");
 
       function showScreen() {
-        var loggedIn = sessionStorage.getItem("eyetalkCaregiver") === "yes";
+        var who = sessionStorage.getItem("eyetalkCaregiver");
+
+        var loggedIn = !!(who && NURSES[who]);
 
         loginScreen.hidden = loggedIn;
 
         appScreen.hidden = !loggedIn;
+
+        // Show who is logged in next to the page title
+
+        var title = appScreen.querySelector("h1");
+
+        if (title)
+          title.textContent = loggedIn
+            ? "EyeTalk Caregiver - " + NURSES[who].name
+            : "EyeTalk Caregiver";
       }
 
       document
         .getElementById("login-btn")
         .addEventListener("click", function () {
-          var u = document.getElementById("username").value.trim();
+          var u = document
+            .getElementById("username")
+            .value.trim()
+            .toLowerCase();
 
           var p = document.getElementById("password").value;
 
-          if (u === DEMO_USER && p === DEMO_PASS) {
-            sessionStorage.setItem("eyetalkCaregiver", "yes");
+          if (NURSES[u] && NURSES[u].pass === p) {
+            sessionStorage.setItem("eyetalkCaregiver", u);
 
             errorBox.textContent = "";
 

@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+
+    <title>EyeTalk - Load demo patients</title>
+
+    <!-- OWNER: Ishani | Demo helper: adds fake patients with 3 days of fake data to the backend. Not linked from the app. -->
+
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 760px;
+        margin: 40px auto;
+        padding: 0 16px;
+      }
+
+      button {
+        font-size: 22px;
+        padding: 14px 28px;
+        border: 0;
+        border-radius: 10px;
+        background: #2f6fed;
+        color: #fff;
+        cursor: pointer;
+      }
+
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+
+      #log {
+        margin-top: 20px;
+        white-space: pre-wrap;
+        font-family: Consolas, monospace;
+        background: #f2f4f8;
+        padding: 14px;
+        border-radius: 8px;
+        min-height: 120px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Load demo patients</h1>
+
+    <p>
+      Adds 4 fake patients with about 3 days of fake data each (needs, pain,
+      emergencies, typed messages). Click it <b>once</b>. Clicking again adds
+      the same patients a second time.
+    </p>
+
+    <button id="go">Load demo patients</button>
+
+    <div id="log"></div>
+
+    <script>
+      var API = "/.netlify/functions/data";
+
+      var logEl = document.getElementById("log");
+
+      function log(t) {
+        logEl.textContent += t + "\n";
+      }
+
+      function post(body) {
+        return fetch(API, {
+          method: "POST",
+
+          headers: { "Content-Type": "application/json" },
+
+          body: JSON.stringify(body),
+        }).then(function (r) {
+          return r.json();
+        });
+      }
+
+      // Time helper: daysAgo 0 = today, at hour:minute
+
+      function at(daysAgo, hour, minute) {
+        var d = new Date();
+
+        d.setDate(d.getDate() - daysAgo);
+
+        d.setHours(hour, minute, 0, 0);
+
+        return d.toISOString();
+      }
+
+      var counter = 0;
+
+      function ev(time, type, text, urgent, extra) {
+        counter++;
+
+        return {
+          id: "demo-" + Date.now().toString(36) + "-" + counter,
+          time: time,
+          type: type,
+
+          text: text,
+          urgent: !!urgent,
+          extra: extra || {},
+        };
+      }
+
+      function pain(time, region, level) {
+        return ev(
+          time,
+          "pain",
+          "Pain in my " +
+            region.toLowerCase() +
+            ", level " +
+            level +
+            " out of 5.",
+
+          level >= 4,
+          { region: region, level: level },
+        );
+      }
+
+      function need(time, text, id) {
+        return ev(time, "need", text, false, { id: id });
+      }
+
+      function typed(time, text) {
+        return ev(time, "custom", text, false, { from: "keyboard" });
+      }
+
+      function emergency(time, name) {
+        return ev(
+          time,
+          "emergency",
+          "EMERGENCY: " + name + " needs help immediately",
+          true,
+          { source: "demo" },
+        );
+      }
+
+      // ---------- the fake patients ----------
+
+      var PATIENTS = [
+        {
+          profile: {
+            name: "Ravi Kumar",
+            age: "68",
+            language: "en",
+
+            condition:
+              "Post-stroke, right side paralysis. Cannot speak. Can move eyes.",
+
+            caregiverName: "Anita Kumar",
+            caregiverPhone: "90000 00001",
+
+            occupation: "Retired bank manager",
+            responsibilities: "Manages family savings, likes reading the news.",
+
+            commonProblems: "Shoulder pain, dry mouth.",
+            notes: "Hindi and English. Prefers tea, not coffee.",
+          },
+
+          events: function (n) {
+            return [
+              pain(at(2, 8, 10), "Shoulder", 4),
+              need(at(2, 8, 30), "I am thirsty", "water"),
+
+              need(at(2, 13, 0), "I am hungry", "food"),
+              pain(at(2, 18, 20), "Shoulder", 4),
+
+              emergency(at(2, 22, 45), n),
+              need(at(1, 7, 50), "I need the toilet", "toilet"),
+
+              pain(at(1, 9, 15), "Shoulder", 3),
+              typed(at(1, 11, 0), "Please call my son Arjun"),
+
+              need(at(1, 13, 10), "I am hungry", "food"),
+              pain(at(1, 19, 0), "Back", 3),
+
+              need(at(0, 8, 0), "I am thirsty", "water"),
+              pain(at(0, 10, 30), "Shoulder", 2),
+
+              typed(
+                at(0, 11, 45),
+                "I am feeling better today. Thank you for your help.",
+              ),
+            ];
+          },
+        },
+
+        {
+          profile: {
+            name: "Fatima Shaikh",
+            age: "45",
+            language: "en",
+
+            condition: "ALS (motor neurone disease). Can move eyes only.",
+
+            caregiverName: "Imran Shaikh",
+            caregiverPhone: "90000 00002",
+
+            occupation: "Software engineer",
+            responsibilities: "Writes reports and emails for her team.",
+
+            commonProblems: "Back pain lying flat, feels cold.",
+            notes: "Wants to keep working from bed.",
+          },
+
+          events: function (n) {
+            return [
+              need(at(2, 9, 0), "I feel cold", "cold"),
+              pain(at(2, 11, 20), "Back", 3),
+
+              typed(at(2, 15, 0), "Please send the weekly report to my team"),
+
+              need(at(1, 8, 40), "I am thirsty", "water"),
+              pain(at(1, 12, 0), "Back", 4),
+
+              pain(at(1, 16, 30), "Back", 5),
+              emergency(at(1, 16, 35), n),
+
+              need(at(1, 21, 0), "Please turn me", "turn"),
+              pain(at(0, 9, 10), "Back", 3),
+
+              typed(at(0, 10, 0), "I want to write about my family"),
+            ];
+          },
+        },
+
+        {
+          profile: {
+            name: "Arjun Menon",
+            age: "29",
+            language: "en",
+
+            condition:
+              "Spinal cord injury after road accident. On ventilator, cannot speak.",
+
+            caregiverName: "Lakshmi Menon",
+            caregiverPhone: "90000 00003",
+
+            occupation: "Engineering student",
+            responsibilities: "Final-year project, exams.",
+
+            commonProblems: "Headaches, anxiety at night.",
+            notes: "Malayalam and English. Likes cricket.",
+          },
+
+          events: function (n) {
+            return [
+              pain(at(2, 10, 0), "Head", 3),
+              need(at(2, 12, 30), "I am hungry", "food"),
+
+              need(at(2, 23, 10), "Please turn off the light", "light"),
+              pain(at(1, 2, 15), "Head", 4),
+
+              emergency(at(1, 2, 20), n),
+              need(at(1, 9, 0), "I am thirsty", "water"),
+
+              typed(at(1, 14, 0), "What is the cricket score"),
+              pain(at(0, 9, 30), "Head", 2),
+
+              need(at(0, 12, 45), "I am hungry", "food"),
+            ];
+          },
+        },
+
+        {
+          profile: {
+            name: "Lakshmi Iyer",
+            age: "74",
+            language: "en",
+
+            condition: "Parkinson's disease, advanced. Speech very weak.",
+
+            caregiverName: "Suresh Iyer",
+            caregiverPhone: "90000 00004",
+
+            occupation: "Retired music teacher",
+            responsibilities: "Enjoys Carnatic music.",
+
+            commonProblems: "Leg cramps, stomach discomfort.",
+            notes: "Tamil and English. Hard of hearing.",
+          },
+
+          events: function (n) {
+            return [
+              pain(at(2, 7, 30), "Legs", 3),
+              need(at(2, 8, 0), "I need the toilet", "toilet"),
+
+              pain(at(2, 14, 0), "Stomach", 2),
+              need(at(1, 9, 30), "I am thirsty", "water"),
+
+              pain(at(1, 20, 0), "Legs", 4),
+              typed(at(1, 20, 30), "Please play some music"),
+
+              need(at(0, 8, 15), "I feel cold", "cold"),
+              pain(at(0, 11, 0), "Legs", 2),
+            ];
+          },
+        },
+      ];
+
+      // Save one thing at a time (the backend reads and writes the same list, so no rushing).
+
+      async function loadAll() {
+        document.getElementById("go").disabled = true;
+
+        for (var i = 0; i < PATIENTS.length; i++) {
+          var p = PATIENTS[i];
+
+          var res = await post({ action: "createPatient", profile: p.profile });
+
+          if (!res || !res.id) {
+            log(
+              "Could not create " +
+                p.profile.name +
+                ". Is the backend running?",
+            );
+            return;
+          }
+
+          var events = p.events(p.profile.name);
+
+          for (var j = 0; j < events.length; j++) {
+            await post({ action: "addEvent", id: res.id, event: events[j] });
+          }
+
+          log(
+            "Added " + p.profile.name + " with " + events.length + " events.",
+          );
+        }
+
+        log(
+          "\nDone! Open caregiver.html and pick a patient from the dropdown.",
+        );
+      }
+
+      document.getElementById("go").addEventListener("click", function () {
+        loadAll().catch(function (err) {
+          log("Error: " + err.message);
+        });
+      });
+    </script>
+  </body>
+</html>
